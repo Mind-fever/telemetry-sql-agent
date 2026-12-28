@@ -84,7 +84,7 @@ def validate_sql(query: str) -> GuardResult:
         fname = (func.sql_name() if hasattr(func, "sql_name") else "").lower()
         anon = func.name.lower() if isinstance(func, exp.Anonymous) else ""
         for candidate in (fname, anon):
-            if candidate in FORBIDDEN_FUNCTIONS or candidate.startswith("pg_"):
+            if candidate in FORBIDDEN_FUNCTIONS or candidate.startswith(("pg_", "lo_")):
                 return GuardResult(False, f"La funcion '{candidate}' no esta permitida.", "invalid")
 
     return GuardResult(True, "", "", text)

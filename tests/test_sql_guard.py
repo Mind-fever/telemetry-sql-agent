@@ -81,3 +81,7 @@ def test_dangerous_functions_are_rejected(query):
 @pytest.mark.parametrize("query", ["", "   ", ";", "esto no es sql"])
 def test_garbage_is_rejected(query):
     assert not validate_sql(query).ok
+
+
+def test_large_object_functions_are_blocked():
+    assert not validate_sql("select lo_from_bytea(0, 'x') from areas").ok

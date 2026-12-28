@@ -41,6 +41,46 @@ class Source(BaseModel):
     texto: str
 
 
+class ToolSynthesis(BaseModel):
+    """Salida de la sintesis en el modo con herramientas."""
+
+    answer: str = Field(description="Respuesta final, en el idioma de la pregunta, basada solo en la evidencia")
+    grounded: bool = Field(description="False si la evidencia no alcanza para responder")
+    used_evidence: list[int] = Field(
+        default_factory=list, description="Numeros de TODAS las evidencias que respaldan la respuesta"
+    )
+
+
+class ToolCall(BaseModel):
+    """Registro de una llamada a una herramienta: que se eligio, con que parametros y que devolvio."""
+
+    round: int
+    tool: str
+    args: dict[str, Any]
+    ok: bool
+    error: str | None = None
+    result: dict[str, Any] | None = None
+    called_at: str
+
+
+class ToolDecision(BaseModel):
+    """Registro de una decision, tambien cuando no se eligio ninguna fuente (principio III)."""
+
+    round: int
+    action: str
+    reason: str
+    tools: list[str] = Field(default_factory=list)
+
+
+class DataSource(BaseModel):
+    """Cita de una consulta a la base usada en la respuesta (modo con herramientas)."""
+
+    tool: str
+    args: dict[str, Any]
+    detail: str
+    called_at: str
+
+
 class AgentResponse(BaseModel):
     answer: str
     route: Route
@@ -52,3 +92,7 @@ class AgentResponse(BaseModel):
     refused: bool = False
     grounded: bool = True
     error: str | None = None
+    # Solo en el modo con herramientas; en el modo actual quedan vacios.
+    decisions: list[ToolDecision] = Field(default_factory=list)
+    tool_calls: list[ToolCall] = Field(default_factory=list)
+    data_sources: list[DataSource] = Field(default_factory=list)

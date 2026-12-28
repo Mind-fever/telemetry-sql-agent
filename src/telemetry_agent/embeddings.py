@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import hashlib
 import math
+import os
 import re
 import time
+import warnings
 from typing import Protocol
 
 from .config import get_settings
@@ -55,7 +57,7 @@ class GeminiEmbedder:
         # la toma como las partes de un solo contenido y devuelve un unico vector para toda la lista.
         items = [types.Content(parts=[types.Part(text=text)]) for text in contents]
         last_error: Exception | None = None
-        for attempt in range(4):
+        for attempt in range(get_settings().gemini_max_attempts):
             try:
                 result = self._client.models.embed_content(
                     model=self._model, contents=items, config=types.EmbedContentConfig(**config_args)
@@ -119,4 +121,8 @@ class HashEmbedder:
 
 
 def get_embedder() -> Embedder:
+    # Solo para pruebas, con los fragmentos cargados con ingest_docs.py --fake.
+    if os.getenv("EMBEDDINGS_FALSOS", "false").lower() == "true":
+        warnings.warn("EMBEDDINGS_FALSOS=true: la busqueda en manuales no sirve para respuestas reales.")
+        return HashEmbedder(get_settings().embedding_dimensions)
     return GeminiEmbedder()

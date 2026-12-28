@@ -45,7 +45,7 @@ class GeminiLLM:
             model=settings.gemini_model,
             google_api_key=settings.gemini_api_key,
             temperature=0,
-            max_retries=4,
+            max_retries=settings.gemini_max_attempts,
             timeout=60,
         )
 

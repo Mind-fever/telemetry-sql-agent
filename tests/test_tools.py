@@ -1,0 +1,228 @@
+"""Pruebas de las herramientas, del grafo que las elige y del servidor MCP. No usan base ni cuota."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+import anyio
+import pytest
+from mcp import ClientSession
+from mcp.shared.memory import create_client_server_memory_streams
+from pydantic import BaseModel
+
+from telemetry_agent import tools as tools_module
+from telemetry_agent.llm import FakeLLM
+from telemetry_agent.mcp_server import build_server
+from telemetry_agent.tool_graph import ToolAgent
+from telemetry_agent.tools import TelemetryArgs, Tool, ToolError, build_tools, call_tool, query_telemetry
+
+PAGE = {"archivo": "manual.pdf", "pagina": 4, "texto": "Lubricar cada 2.500 horas."}
+
+
+class EchoArgs(BaseModel):
+    clave: str
+
+
+def fake_tools(run=lambda a: {"dato": 7, "clave": a.clave}, chunks=(PAGE,)) -> list[Tool]:
+    docs = build_tools(None, retrieve_fn=lambda q, e, k: [dict(c) for c in chunks], telemetry=False)
+    return [*docs, Tool("consultar_dato", "Un dato", EchoArgs, run)]
+
+
+def decide(action="consultar", **kw):
+    return {"reason": "motivo", "language": "es", "action": action, **kw}
+
+
+def synth(*used, answer="ok", grounded=True):
+    return {"answer": answer, "grounded": grounded, "used_evidence": list(used)}
+
+
+def ask(script, tools=None, question="¿?"):
+    llm = FakeLLM(script)
+    return ToolAgent(llm, tools or fake_tools()).ask(question), llm
+
+
+# ------------------------------------------------------------------ decision
+def test_both_sources_are_consulted_cited_and_recorded():
+    res, llm = ask([decide(consultar_dato=[{"clave": "x"}], buscar_manuales=[{"consulta": "lubricar"}]), synth(1, 2)])
+    assert res.route == "both"
+    assert res.decisions[0].tools == ["buscar_manuales", "consultar_dato"]
+    assert [(c.tool, c.args) for c in res.tool_calls] == [
+        ("buscar_manuales", {"consulta": "lubricar"}), ("consultar_dato", {"clave": "x"})]
+    assert [s.pagina for s in res.sources] == [4]
+    assert [d.tool for d in res.data_sources] == ["consultar_dato"]
+    assert len(llm.calls) == 2
+
+
+@pytest.mark.parametrize("action,refused,route", [("responder_sin_fuentes", False, "none"), ("rechazar", True, "refuse")])
+def test_choosing_no_source_is_recorded_too(action, refused, route):
+    res, llm = ask([decide(action, direct_reply="Hola.")])
+    assert (res.answer, res.refused, res.route) == ("Hola.", refused, route)
+    assert [(d.action, d.reason, d.tools) for d in res.decisions] == [(action, "motivo", [])]
+    assert res.tool_calls == [] and len(llm.calls) == 1
+
+
+def test_a_failed_call_goes_back_to_the_model_with_the_reason():
+    def run(a):
+        if a.clave == "mal":
+            raise ToolError("no existe esa clave")
+        return {"dato": 1}
+
+    res, llm = ask([decide(consultar_dato=[{"clave": "mal"}]), decide(consultar_dato=[{"clave": "bien"}]), synth(1)],
+                   fake_tools(run))
+    assert "no existe esa clave" in llm.calls[1]["user"]
+    assert [c.ok for c in res.tool_calls] == [False, True]
+    assert res.grounded
+
+
+def test_need_results_first_shows_the_evidence_before_the_next_choice():
+    res, llm = ask([decide(consultar_dato=[{"clave": "x"}], need_results_first=True), decide("evidencia_suficiente"), synth(1)])
+    assert '"dato": 7' in llm.calls[1]["user"]
+    assert [d.action for d in res.decisions] == ["consultar", "evidencia_suficiente"]
+
+
+def test_rounds_are_limited_and_nothing_is_invented():
+    def run(a):
+        raise ToolError("siempre falla")
+
+    res, llm = ask([decide(consultar_dato=[{"clave": "x"}])] * 3, fake_tools(run))
+    assert len(llm.calls) == 3  # sin llamada de sintesis: no hay evidencia
+    assert not res.grounded and res.error is None and not res.data_sources
+
+
+def test_an_empty_or_malformed_choice_can_be_corrected():
+    res, llm = ask([decide(), ValueError("json roto"), decide(consultar_dato=[{"clave": "x"}]), ] + [synth(1)])
+    assert [d.action for d in res.decisions] == ["consultar", "invalida", "consultar"]
+    assert "no indicaste ninguna llamada" in llm.calls[1]["user"]
+    assert res.grounded
+
+
+def test_a_write_attempt_stops_at_once():
+    def run(a):
+        raise ToolError("no se escribe", write_attempt=True)
+
+    res, llm = ask([decide(consultar_dato=[{"clave": "x"}])], fake_tools(run))
+    assert res.refused and res.route == "refuse" and len(llm.calls) == 1
+    assert res.tool_calls[0].error == "no se escribe"
+
+
+def test_citation_numbers_out_of_range_are_ignored_and_ungrounded_answers_cite_nothing():
+    call = decide(consultar_dato=[{"clave": "x"}])
+    assert len(ask([call, synth(0, 1, 1, 9)])[0].data_sources) == 1
+    assert ask([call, synth(1, grounded=False)])[0].data_sources == []
+
+
+def test_quota_error_ends_with_the_quota_message():
+    res, llm = ask([RuntimeError("429 RESOURCE_EXHAUSTED quotaId: 'GenerateRequestsPerDay'")])
+    assert "límite diario" in res.answer and res.error and len(llm.calls) == 1
+
+
+def test_no_data_is_said_by_the_code_not_by_the_model():
+    result = {"tabla": "t", "activo": "equipo-1", "variable": "temperatura", "sin_datos": True, "cantidad": 0,
+              "periodo": {"desde": "2020-01-01", "hasta": "2020-01-02"}, "motivo": "sin_mediciones_en_el_periodo"}
+    tool = Tool("consultar_telemetria", "t", TelemetryArgs, lambda a: result)
+    llm = FakeLLM([decide(consultar_telemetria=[{"activo": "equipo-1", "variable": "temperatura"}])])
+    res = ToolAgent(llm, [tool], context_text=lambda: "").ask("¿?")
+    assert res.answer == "No hay mediciones de temperatura del equipo equipo-1 entre 2020-01-01 y 2020-01-02."
+    assert len(llm.calls) == 1 and len(res.data_sources) == 1
+
+
+def test_a_grounded_answer_without_citations_cites_everything_it_saw():
+    res, _ = ask([decide(consultar_dato=[{"clave": "x"}]), synth()])
+    assert res.grounded and [d.tool for d in res.data_sources] == ["consultar_dato"]
+
+
+def test_a_direct_reply_after_consulting_goes_through_the_synthesis():
+    res, _ = ask([decide(consultar_dato=[{"clave": "x"}], need_results_first=True),
+                  decide("responder_sin_fuentes", direct_reply="son 72"), synth(1, answer="son 7")])
+    assert res.answer == "son 7" and res.data_sources
+
+
+def test_a_failure_of_an_earlier_round_reaches_the_synthesis():
+    def run(a):
+        raise ToolError("no responde")
+
+    res, llm = ask([decide(consultar_dato=[{"clave": "x"}], buscar_manuales=[{"consulta": "lubricar"}]),
+                    decide("evidencia_suficiente"), synth(1)], fake_tools(run))
+    assert "no responde" in llm.calls[2]["user"]
+
+
+def test_enough_evidence_without_evidence_is_corrected():
+    res, llm = ask([decide("evidencia_suficiente"), decide(consultar_dato=[{"clave": "x"}]), synth(1)])
+    assert "Todavia no hay ninguna evidencia" in llm.calls[1]["user"] and res.grounded
+
+
+def test_no_fragments_is_not_blamed_on_the_database():
+    res, _ = ask([decide(buscar_manuales=[{"consulta": "lubricar"}])], fake_tools(chunks=()))
+    assert "documentos" in res.answer and not res.grounded
+
+
+def test_an_unexpected_error_keeps_the_record_and_the_other_results():
+    def run(a):
+        raise RuntimeError("503 UNAVAILABLE")
+
+    res, _ = ask([decide(consultar_dato=[{"clave": "x"}], buscar_manuales=[{"consulta": "lubricar"}])]
+                 + [decide("evidencia_suficiente"), synth(1)], fake_tools(run))
+    assert [(c.tool, c.ok) for c in res.tool_calls] == [("buscar_manuales", True), ("consultar_dato", False)]
+    assert res.sources and res.error is None
+
+
+# ---------------------------------------------------------------- telemetria
+def test_nanoseconds_are_exact():
+    moment = datetime(2026, 12, 28, 6, 1, 28, 61412, tzinfo=timezone.utc)
+    assert tools_module._to_ns(moment) == 1798437688061412000
+
+
+@pytest.mark.parametrize("args,message", [
+    ({"activo": "equipo-1; drop table x", "variable": "t"}, "activo"),
+    ({"activo": "e", "variable": "t", "otra": 1}, "otra"),
+    ({"activo": "e", "variable": "t", "muestras": 1000}, "muestras"),
+    ({"activo": "e", "variable": "t", "desde": "2026-01-02T00:00:00Z", "hasta": "2026-01-01T00:00:00Z"}, "vacio"),
+    ({"activo": "e", "variable": "t", "desde": "2026-01-01T00:00:00Z", "hasta": "2026-03-01T00:00:00Z"}, "31 dias"),
+])
+def test_bad_parameters_never_reach_the_database(monkeypatch, args, message):
+    monkeypatch.setattr(tools_module, "run_readonly", lambda *a, **k: pytest.fail("no tenia que consultar"))
+    with pytest.raises(ToolError, match=message):
+        call_tool(Tool("t", "", TelemetryArgs, query_telemetry), args)
+
+
+def test_telemetry_is_offered_only_when_connected(monkeypatch):
+    monkeypatch.delenv("TELEMETRIA_CONECTADA", raising=False)
+    assert "consultar_telemetria" not in [t.name for t in build_tools(None)]
+    monkeypatch.setenv("TELEMETRIA_CONECTADA", "true")
+    assert "consultar_telemetria" in [t.name for t in build_tools(None)]
+
+
+# ----------------------------------------------------------------------- mcp
+def over_mcp(tools, name, args):
+    async def main():
+        server = build_server(tools)
+        async with create_client_server_memory_streams() as (client, srv), anyio.create_task_group() as tg:
+            tg.start_soon(lambda: server.run(*srv, server.create_initialization_options()))
+            async with ClientSession(*client) as session:
+                await session.initialize()
+                listed = (await session.list_tools()).tools
+                result = await session.call_tool(name, args)
+            tg.cancel_scope.cancel()
+            return listed, result
+
+    return anyio.run(main)
+
+
+def test_mcp_lists_and_runs_the_same_tools():
+    tools = fake_tools()
+    listed, result = over_mcp(tools, "consultar_dato", {"clave": "x"})
+    assert [t.name for t in listed] == [t.name for t in tools]
+    assert all(t.annotations.read_only_hint for t in listed)
+    assert result.structured_content == call_tool(tools[-1], {"clave": "x"})
+
+
+def test_mcp_reports_errors_without_leaking_connection_details():
+    def run(a):
+        raise RuntimeError("postgresql://agent_ro:secreta@host")
+
+    _, result = over_mcp(fake_tools(run), "consultar_dato", {"clave": "x"})
+    assert result.is_error and "secreta" not in result.content[0].text
+    _, result = over_mcp(fake_tools(), "consultar_dato", {})
+    assert result.is_error and "clave" in result.content[0].text
+    _, result = over_mcp(fake_tools(), "borrar_todo", {})
+    assert result.is_error
