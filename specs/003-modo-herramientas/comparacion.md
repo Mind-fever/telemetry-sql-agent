@@ -25,10 +25,12 @@ cambiarlos. Código: commit `2fd4152`. `eval/reservado.jsonl` no se corrió.
 
 | Caso | Modo | Qué pasó |
 |---|---|---|
-| `both-01`, `both-03` | herramientas | El motivo que escribe dice que va a consultar la base **y** los manuales, pero solo pide el SQL. Contesta la mitad y avisa que no tiene el resto. No inventa |
+| `both-01`, `both-03` | herramientas | El motivo que escribe dice que va a consultar la base **y** los manuales, pero solo pide el SQL. En `both-03` contesta la mitad y avisa que no tiene el resto. En `both-01` contesta "No tengo esa información" y no menciona la alarma que sí había encontrado. No inventa |
 | `edge-05` | herramientas | "El mes pasado": el motivo dice agosto, la consulta filtra septiembre, y contesta 104 sin aclarar el mes. **Es el peor: da un número equivocado sin aviso** |
 | `noev-03` | herramientas | Dice que el dato no está en la base ni en los manuales, sin haber buscado |
 | `noev-01` | los dos | Dice que no tiene el precio, pero contesta directo y no lo marca como falta de evidencia |
+
+Ningún modo cumple SC-004, que pide declarar la falta de información en todos los casos sin evidencia (2/3 y 1/3).
 
 ## Qué se propone, sin hacer todavía
 
