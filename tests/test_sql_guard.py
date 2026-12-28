@@ -85,3 +85,25 @@ def test_garbage_is_rejected(query):
 
 def test_large_object_functions_are_blocked():
     assert not validate_sql("select lo_from_bytea(0, 'x') from areas").ok
+
+
+@pytest.mark.parametrize("query", [
+    "with doc_chunks as (select * from doc_chunks) select * from doc_chunks",
+    "with pg_roles as (select * from pg_roles) select * from pg_roles",
+    "with a as (select * from b), b as (select 1 as x) select * from a",
+    "select * from (with doc_chunks as (select 1 as x) select * from doc_chunks) s, doc_chunks",
+    "select query_to_xml('select * from doc_chunks', true, false, '')",
+    "select table_to_xml('doc_chunks', true, false, '')",
+])
+def test_a_with_cannot_hide_a_forbidden_table(query):
+    assert not validate_sql(query).ok
+
+
+@pytest.mark.parametrize("query", [
+    "with a as (select 1 as x), b as (select * from a) select * from b join a using (x)",
+    "with a as (select 1 as x) select * from equipos where id in (select x from a)",
+    "with recursive n as (select 1 as x union all select x + 1 from n where x < 5) select * from n",
+    "with a as (select 1 as x) select * from a union select * from a",
+])
+def test_a_common_with_is_still_allowed(query):
+    assert validate_sql(query).ok

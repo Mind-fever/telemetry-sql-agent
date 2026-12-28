@@ -25,7 +25,7 @@ from .graph import _fail_text, _message, _with_history, format_history, quota_sc
 from .llm import LLM
 from .models import AgentResponse, DataSource, Source, ToolCall, ToolDecision, ToolSynthesis
 from .prompts import CHOOSE_SYSTEM, CHOOSE_USER, TOOL_SYNTH_SYSTEM, TOOL_SYNTH_USER
-from .tools import Tool, ToolError, call_tool, telemetry_catalog
+from .tools import Tool, ToolError, call_tool, describe_guide
 
 NO_DATA = {
     "es": "No hay mediciones de {variable} del equipo {activo} entre {desde} y {hasta}.",
@@ -59,13 +59,14 @@ class ToolState(TypedDict, total=False):
     grounded: bool
     refused: bool
     used: list[dict[str, Any]]  # evidencia citada
+    auto_cited: bool
     error: str | None
 
 
 _RESET: dict[str, Any] = {
     "language": "es", "round": 0, "action": "", "direct_reply": None, "pending": [], "keep_going": False,
     "feedback": None, "decisions": [], "tool_calls": [], "answer": "", "grounded": True, "refused": False,
-    "used": [], "error": None,
+    "used": [], "auto_cited": False, "error": None,
 }
 
 
@@ -128,6 +129,8 @@ def _describe(call: dict[str, Any]) -> str:
     if call["tool"] == "consultar_telemetria":
         text = f"{r['tabla']}: {r['variable']} de {r['activo']}, {r['periodo']['desde']} a {r['periodo']['hasta']}"
         return text if r["sin_datos"] else f"{text}; ultima medicion {r['ultimas'][0]['hora']}"
+    if call["tool"] == "consultar_sql":
+        return f"base de datos: {r['consulta']}"
     return call["tool"]
 
 
@@ -135,7 +138,6 @@ def build_tool_graph(
     llm: LLM,
     tools: Sequence[Tool],
     *,
-    context_text: Callable[[], str] = lambda: "",
     now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
     checkpointer: Any = None,
 ):
@@ -154,7 +156,7 @@ def build_tool_graph(
             system = CHOOSE_SYSTEM.format(
                 tools="\n".join(f"- {t.name}: {t.description}" for t in tools),
                 now=now().astimezone(ZoneInfo(TIMEZONE)).isoformat(timespec="seconds"),
-                context=context_text(),
+                context="\n\n".join(filter(None, (describe_guide(t) for t in tools))),
             )
             d = llm.structured(system, CHOOSE_USER.format(
                 history=format_history(state.get("history")), question=state["question"],
@@ -170,6 +172,7 @@ def build_tool_graph(
 
         pending = [{"tool": name, "args": args.model_dump(mode="json", exclude_none=True)}
                    for name in by_name for args in getattr(d, name)]
+        chosen = pending
         action, feedback = d.action, None
         if action == "consultar" and not pending:
             feedback = "Elegiste consultar pero no indicaste ninguna llamada."
@@ -177,7 +180,7 @@ def build_tool_graph(
             feedback = "Todavia no hay ninguna evidencia: elegi que consultar."
         if action != "consultar":
             pending = []
-        record = {"round": round_, "action": action, "reason": d.reason, "tools": [p["tool"] for p in pending]}
+        record = {"round": round_, "action": action, "reason": d.reason, "tools": [p["tool"] for p in pending], "calls": chosen}
         return {
             "round": round_, "action": action, "language": d.language, "pending": pending, "feedback": feedback,
             "direct_reply": (d.direct_reply or "").strip() or None, "keep_going": d.need_results_first,
@@ -190,8 +193,8 @@ def build_tool_graph(
         if state["action"] == "rechazar":
             return "reply_direct"
         if state["action"] == "responder_sin_fuentes":
-            # Si ya se consulto algo, la respuesta sale de la evidencia y con sus citas.
-            return "synthesize" if evidence_items(state["tool_calls"]) else "reply_direct"
+            # Si ya se consulto algo, aunque haya fallado, no vale una respuesta directa: iria sin fuente.
+            return "synthesize" if state["tool_calls"] else "reply_direct"
         if state["pending"]:
             return "execute"
         if state["action"] == "evidencia_suficiente" and not state["feedback"]:
@@ -264,9 +267,10 @@ def build_tool_graph(
         except Exception as exc:  # noqa: BLE001
             return {"error": _fail_text(exc)}
         used = [items[i - 1] for i in dict.fromkeys(out.used_evidence) if 1 <= i <= len(items)] if out.grounded else []
-        if out.grounded and not used:
-            used = items  # el modelo se olvido de citar: se cita todo lo que tuvo a la vista
-        return {"answer": out.answer, "grounded": out.grounded, "used": used,
+        auto = out.grounded and not used
+        if auto:
+            used = items  # el modelo se olvido de citar: se cita todo lo que tuvo a la vista y se avisa
+        return {"answer": out.answer, "grounded": out.grounded, "used": used, "auto_cited": auto,
                 "history": _with_history(state, out.answer)}
 
     def fail(state: ToolState) -> dict:
@@ -290,19 +294,11 @@ def build_tool_graph(
     return g.compile(checkpointer=checkpointer or MemorySaver())
 
 
-def catalog_context() -> str:
-    """Para el modo conectado: que equipos y variables hay, asi el modelo no inventa nombres."""
-    lines = [f"  - {r['activo']}: {r['variables']}" for r in telemetry_catalog()]
-    return "Equipos con telemetria y sus variables:\n" + ("\n".join(lines) or "  (todavia no hay mediciones)")
-
-
 class ToolAgent:
     """Misma interfaz que Agent (graph.py): preguntar y recibir un AgentResponse."""
 
     def __init__(self, llm: LLM, tools: Sequence[Tool], **kwargs: Any) -> None:
         self.tools = list(tools)
-        if any(t.name == "consultar_telemetria" for t in self.tools):
-            kwargs.setdefault("context_text", catalog_context)
         self.graph = build_tool_graph(llm, self.tools, **kwargs)
 
     def ask(self, question: str, thread_id: str = "default", metadata: dict[str, Any] | None = None,
@@ -323,13 +319,22 @@ def to_response(state: dict[str, Any]) -> AgentResponse:
     route = ("refuse" if state["refused"] else "both" if uses_docs and uses_db
              else "docs" if uses_docs else "sql" if uses_db else "none")
     used = state["used"]
+    # Las consultas SQL citadas, con sus filas juntas. Si no se cito ninguna, las que se ejecutaron.
+    queries = [i["data"]["result"] for i in used if i["kind"] == "data" and i["data"]["tool"] == "consultar_sql"] \
+        or [c["result"] for c in calls if c["ok"] and c["tool"] == "consultar_sql"]
+    reasons = [d["reason"] for d in state["decisions"] if d["action"] == "consultar"] or \
+        [d["reason"] for d in state["decisions"]]
     return AgentResponse(
         answer=state["answer"],
         route=route,
-        route_reason=state["decisions"][0]["reason"] if state["decisions"] else "",
+        route_reason=reasons[-1] if reasons else "",
+        sql=";\n".join(q["consulta"] for q in queries) or None,
+        rows=[row for q in queries for row in q["filas"]] if queries else None,
+        rows_truncated=any(q["recortado"] for q in queries),
         sources=[Source(**i["data"]) for i in used if i["kind"] == "doc"],
         refused=state["refused"],
         grounded=state["grounded"],
+        auto_cited=state["auto_cited"],
         error=(state["error"].removeprefix("QUOTA:") or None) if state.get("error") else None,
         decisions=[ToolDecision(**d) for d in state["decisions"]],
         tool_calls=[ToolCall(**c) for c in calls],

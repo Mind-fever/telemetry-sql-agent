@@ -31,6 +31,10 @@ question
 
 Each route uses only the steps it needs. `none` and `refuse` answer directly, without querying any source.
 
+An experimental second mode (`MODO_AGENTE=herramientas`, off by default) lets the model choose among tools in its own
+graph step. The same tools are also available to other clients through an MCP server
+(`python -m telemetry_agent.mcp_server`). See `specs/003-modo-herramientas/`.
+
 ## Key design decisions
 
 **Read-only by design, in four independent layers.** A prompt is not a security control, so none of these depend on the model behaving well:

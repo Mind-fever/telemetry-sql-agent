@@ -69,7 +69,8 @@ class ToolDecision(BaseModel):
     round: int
     action: str
     reason: str
-    tools: list[str] = Field(default_factory=list)
+    tools: list[str] = Field(default_factory=list)  # las que se van a ejecutar
+    calls: list[dict[str, Any]] = Field(default_factory=list)  # todo lo que indico el modelo, con sus parametros
 
 
 class DataSource(BaseModel):
@@ -96,3 +97,4 @@ class AgentResponse(BaseModel):
     decisions: list[ToolDecision] = Field(default_factory=list)
     tool_calls: list[ToolCall] = Field(default_factory=list)
     data_sources: list[DataSource] = Field(default_factory=list)
+    auto_cited: bool = False  # el modelo no dijo que evidencia uso y se cito toda la que tuvo a la vista

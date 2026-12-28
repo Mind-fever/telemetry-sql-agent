@@ -45,6 +45,7 @@ class Settings:
     retrieval_top_k: int
     langsmith_tracing: bool
     langsmith_project: str
+    agent_mode: str
     telemetry_connected: bool
     gemini_max_attempts: int
 
@@ -66,7 +67,9 @@ def get_settings() -> Settings:
         langsmith_project=os.getenv("LANGSMITH_PROJECT", "agente-sql-telemetria"),
         # Intentos por llamada a Gemini, contando el primero. Con 1 no reintenta: para cuidar la cuota.
         gemini_max_attempts=_int("GEMINI_MAX_ATTEMPTS", 4),
-        # true solo si la base es la del middleware y tiene el esquema "telemetria".
+        # actual: router fijo (graph.py). herramientas: el modelo elige que consultar (tool_graph.py).
+        agent_mode=os.getenv("MODO_AGENTE") or "actual",
+        # Solo para el modo con herramientas. true solo si la base es la del middleware y tiene el esquema "telemetria".
         telemetry_connected=os.getenv("TELEMETRIA_CONECTADA", "false").lower() == "true",
     )
 

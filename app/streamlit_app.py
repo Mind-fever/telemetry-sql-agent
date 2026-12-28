@@ -37,9 +37,9 @@ st.set_page_config(page_title="Telemetría y mantenimiento", page_icon="🛠️"
 
 @st.cache_resource(show_spinner="Iniciando el agente...")
 def load_agent():
-    from telemetry_agent.graph import Agent
+    from telemetry_agent.modes import create_agent
 
-    return Agent()
+    return create_agent()
 
 
 def render_details(res: AgentResponse) -> None:
@@ -58,6 +58,17 @@ def render_details(res: AgentResponse) -> None:
             for s in res.sources:
                 st.markdown(f"**{s.archivo}**, página {s.pagina}")
                 st.text(s.texto)
+    if res.decisions:
+        with st.expander(f"Qué decidió consultar ({len(res.tool_calls)})"):
+            for d in res.decisions:
+                st.markdown(f"**{d.action}**: {d.reason}")
+            for c in res.tool_calls:
+                st.markdown(f"`{c.tool}`" + ("" if c.ok else f" falló: {c.error}"))
+                st.json(c.args, expanded=False)
+    if res.data_sources:
+        with st.expander(f"Datos citados ({len(res.data_sources)})"):
+            for d in res.data_sources:
+                st.text(f"{d.detail}\nConsultado: {d.called_at}")
     if res.error:
         st.warning(f"Detalle técnico: {res.error}")
 
@@ -98,6 +109,7 @@ def main() -> None:
         st.divider()
         s = get_settings()
         st.caption(f"Modelo: `{s.gemini_model}`")
+        st.caption(f"Modo: {s.agent_mode}")
         st.caption("Trazas en LangSmith: " + ("activadas" if tracing_enabled() else "desactivadas"))
 
     agent = st.session_state.get("_agent_override")

@@ -16,10 +16,13 @@ from zoneinfo import ZoneInfo
 import psycopg
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from .config import TIMEZONE, get_settings
+from .config import ALLOWED_TABLES, TIMEZONE, get_settings
 from .db import run_readonly
 from .embeddings import Embedder
+from .prompts import SQL_RULES
 from .retriever import retrieve
+from .schema_context import build_schema_context, data_period
+from .sql_guard import validate_sql
 
 MAX_PERIOD = timedelta(days=31)
 
@@ -38,6 +41,16 @@ class Tool:
     description: str
     args: type[BaseModel]
     run: Callable[[Any], dict[str, Any]]
+    # Lo que hay que saber para completar los parametros y se lee de la base: tablas, equipos.
+    guide: Callable[[], str] = lambda: ""
+
+
+def describe_guide(tool: Tool) -> str:
+    """La guia de la herramienta. Si no se puede leer la base, sigue sin ella: el error aparece al consultar."""
+    try:
+        return tool.guide()
+    except Exception:  # noqa: BLE001
+        return f"(No se pudo leer la descripcion de los datos de {tool.name}.)"
 
 
 def call_tool(tool: Tool, raw_args: dict[str, Any]) -> dict[str, Any]:
@@ -50,6 +63,8 @@ def call_tool(tool: Tool, raw_args: dict[str, Any]) -> dict[str, Any]:
     try:
         return tool.run(args)
     except psycopg.Error as exc:
+        if exc.sqlstate is None:  # no se pudo conectar: el detalle trae el servidor y el usuario
+            raise ToolError("No se pudo conectar con la base de datos.") from exc
         raise ToolError(f"Error de la base de datos: {str(exc).splitlines()[0][:300]}") from exc
 
 
@@ -62,7 +77,8 @@ class TelemetryArgs(BaseModel):
     desde: datetime | None = Field(
         default=None, description="Inicio del periodo, incluido (ISO 8601 con zona). Si falta: una hora antes de hasta")
     hasta: datetime | None = Field(
-        default=None, description="Fin del periodo, excluido (ISO 8601 con zona). Si falta: ahora")
+        default=None, description="Fin del periodo, excluido (ISO 8601 con zona). Para un dia entero va la hora 00:00 "
+        "del dia siguiente, no 23:59:59. Si falta: ahora")
     muestras: int = Field(default=5, ge=1, le=100, description="Cuantas de las ultimas mediciones devolver")
 
 
@@ -151,6 +167,46 @@ def query_telemetry(args: TelemetryArgs) -> dict[str, Any]:
     }
 
 
+def telemetry_guide() -> str:
+    lines = [f"  - {r['activo']}: {r['variables']}" for r in telemetry_catalog()]
+    return "Equipos con telemetria y sus variables:\n" + ("\n".join(lines) or "  (todavia no hay mediciones)")
+
+
+# ------------------------------------------------------------------------ sql
+class SqlArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    consulta: str = Field(min_length=1, max_length=4000, description="Una sola sentencia SELECT de PostgreSQL")
+
+
+def sql_tool(telemetry: bool) -> Tool:
+    """SQL escrito por el modelo, con el mismo validador que el modo actual."""
+    # Conectado al middleware, las mediciones salen solo de la telemetria: lecturas es una tabla de ejemplo.
+    allowed = tuple(t for t in ALLOWED_TABLES if not (telemetry and t == "lecturas"))
+
+    def query(args: SqlArgs) -> dict[str, Any]:
+        checked = validate_sql(args.consulta, allowed)
+        if not checked.ok:
+            raise ToolError(checked.reason, write_attempt=checked.kind == "not_read_only")
+        found = run_readonly(checked.sql)
+        out = {"consulta": checked.sql, "columnas": found.columns, "filas": found.rows, "recortado": found.truncated}
+        return out if telemetry else {"periodo_con_datos": data_period(), **out}
+
+    def guide() -> str:
+        note = ("Las mediciones no estan en estas tablas: usa consultar_telemetria." if telemetry else
+                "Para estas tablas, hoy es la fecha de referencia que se indica arriba, no la fecha actual.")
+        # El ultimo ejemplo de las reglas usa lecturas.
+        rules = SQL_RULES.split("Pregunta: como evoluciono")[0].rstrip() if telemetry else SQL_RULES
+        return f"Tablas para consultar_sql:\n{build_schema_context(allowed)}\n{note}\n\nReglas para consultar_sql:\n{rules}"
+
+    return Tool(
+        "consultar_sql",
+        "Consulta de solo lectura sobre los datos registrados de la planta: areas, tecnicos, equipos, sensores, "
+        + ("" if telemetry else "lecturas, ") + "alarmas y ordenes de mantenimiento. Sirve para contar, listar, sumar o comparar.",
+        SqlArgs, query, guide,
+    )
+
+
 # ------------------------------------------------------------------- manuales
 class ManualsArgs(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -178,12 +234,12 @@ def build_tools(
         "respuesta a alarmas (umbrales, que hacer y en cuanto tiempo) y politica de ordenes (prioridades, plazos, "
         "bloqueo y etiquetado, cierre). Devuelve fragmentos con archivo y pagina.",
         ManualsArgs, search_manuals,
-    )]
+    ), sql_tool(telemetry)]
     if telemetry:
         tools.append(Tool(
             "consultar_telemetria",
             "Mediciones de un equipo guardadas por el middleware: cantidad, minimo, maximo, promedio y las ultimas "
             "mediciones de una variable en un periodo, con su unidad y su hora original. Si no hay datos lo informa.",
-            TelemetryArgs, query_telemetry,
+            TelemetryArgs, query_telemetry, telemetry_guide,
         ))
     return tools

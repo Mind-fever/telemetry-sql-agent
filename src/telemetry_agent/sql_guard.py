@@ -34,6 +34,30 @@ FORBIDDEN_FUNCTIONS = {
 }
 
 
+def _is_cte(table: exp.Table) -> bool:
+    """True si el nombre se refiere a un WITH visible desde ahi, y no a una tabla de verdad.
+
+    En "with x as (select * from x) select * from x", la x de adentro es la tabla: un WITH comun no se ve
+    a si mismo ni ve a los que vienen despues.
+    """
+    name, node = table.name.lower(), table
+    while node.parent is not None:
+        if isinstance(node, exp.CTE) and isinstance(node.parent, exp.With):
+            group = node.parent
+            siblings = group.expressions
+            if not group.recursive:
+                siblings = siblings[:next(i for i, c in enumerate(siblings) if c is node)]
+            if any(c.alias_or_name.lower() == name for c in siblings):
+                return True
+            node = group.parent  # la consulta duena de este WITH: ya se reviso
+            continue
+        node = node.parent
+        group = next((v for v in node.args.values() if isinstance(v, exp.With)), None)
+        if group is not None and any(c.alias_or_name.lower() == name for c in group.expressions):
+            return True
+    return False
+
+
 @dataclass
 class GuardResult:
     ok: bool
@@ -44,7 +68,7 @@ class GuardResult:
     sql: str = ""
 
 
-def validate_sql(query: str) -> GuardResult:
+def validate_sql(query: str, allowed: tuple[str, ...] = ALLOWED_TABLES) -> GuardResult:
     text = (query or "").strip().rstrip(";").strip()
     if not text:
         return GuardResult(False, "La consulta esta vacia.", "invalid")
@@ -66,17 +90,16 @@ def validate_sql(query: str) -> GuardResult:
     if not isinstance(tree, (exp.Select, exp.Union, exp.Except, exp.Intersect, exp.Subquery)):
         return GuardResult(False, "Solo se permiten consultas de lectura (SELECT).", "not_read_only")
 
-    cte_names = {cte.alias_or_name.lower() for cte in tree.find_all(exp.CTE)}
     for table in tree.find_all(exp.Table):
         name = table.name.lower()
         if table.args.get("db") or table.args.get("catalog"):
             return GuardResult(False, f"No se permite el esquema explicito en la tabla '{table.sql()}'.", "invalid")
-        if name in cte_names:
+        if _is_cte(table):
             continue
-        if name not in ALLOWED_TABLES:
+        if name not in allowed:
             return GuardResult(
                 False,
-                f"La tabla '{table.name}' no esta permitida. Tablas disponibles: {', '.join(ALLOWED_TABLES)}.",
+                f"La tabla '{table.name}' no esta permitida. Tablas disponibles: {', '.join(allowed)}.",
                 "invalid",
             )
 
@@ -84,7 +107,8 @@ def validate_sql(query: str) -> GuardResult:
         fname = (func.sql_name() if hasattr(func, "sql_name") else "").lower()
         anon = func.name.lower() if isinstance(func, exp.Anonymous) else ""
         for candidate in (fname, anon):
-            if candidate in FORBIDDEN_FUNCTIONS or candidate.startswith(("pg_", "lo_")):
+            if candidate in FORBIDDEN_FUNCTIONS or candidate.startswith(("pg_", "lo_")) \
+                    or "_to_xml" in candidate:  # query_to_xml y su familia ejecutan un texto como consulta
                 return GuardResult(False, f"La funcion '{candidate}' no esta permitida.", "invalid")
 
     return GuardResult(True, "", "", text)

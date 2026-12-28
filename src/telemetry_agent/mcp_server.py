@@ -14,17 +14,18 @@ from mcp import types
 from mcp.server.lowlevel import Server
 from mcp.server.stdio import stdio_server
 
-from .tools import Tool, ToolError, build_tools, call_tool
+from .tools import Tool, ToolError, build_tools, call_tool, describe_guide
 
 
 def build_server(tools: Sequence[Tool]) -> Server:
     by_name = {t.name: t for t in tools}
 
     async def on_list_tools(ctx, params) -> types.ListToolsResult:
+        texts = await anyio.to_thread.run_sync(lambda: [f"{t.description}\n\n{describe_guide(t)}".strip() for t in tools])
         return types.ListToolsResult(tools=[
-            types.Tool(name=t.name, description=t.description, input_schema=t.args.model_json_schema(),
+            types.Tool(name=t.name, description=text, input_schema=t.args.model_json_schema(),
                        annotations=types.ToolAnnotations(read_only_hint=True))
-            for t in tools
+            for t, text in zip(tools, texts)
         ])
 
     async def on_call_tool(ctx, params: types.CallToolRequestParams) -> types.CallToolResult:
@@ -46,10 +47,17 @@ def build_server(tools: Sequence[Tool]) -> Server:
     return Server("telemetry-agent", on_list_tools=on_list_tools, on_call_tool=on_call_tool)
 
 
-def main() -> None:
-    from .embeddings import get_embedder
+class LazyEmbedder:
+    """Se crea recien al buscar en los manuales: sin clave de Gemini, las demas herramientas andan igual."""
 
-    server = build_server(build_tools(get_embedder()))
+    def __getattr__(self, name: str):
+        from .embeddings import get_embedder
+
+        return getattr(get_embedder(), name)
+
+
+def main() -> None:
+    server = build_server(build_tools(LazyEmbedder()))
 
     async def serve() -> None:
         async with stdio_server() as (reader, writer):

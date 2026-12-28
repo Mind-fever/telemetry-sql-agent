@@ -16,6 +16,7 @@ Uso:
     python eval/run_eval.py --only sql-01,doc-01 --delay 6
     python eval/run_eval.py --category docs
     python eval/run_eval.py --cases eval/reservado.jsonl   conjunto reservado: su resultado va aparte
+    python eval/run_eval.py --mode herramientas            el otro modo, con los mismos casos: tambien va aparte
 
 Con LANGSMITH_TRACING=true y LANGSMITH_API_KEY cada ejecucion queda trazada, etiquetada con el
 id del caso, y se le adjunta el resultado (caso_aprobado) como feedback.
@@ -41,6 +42,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from telemetry_agent.config import ALLOWED_TABLES, get_settings, tracing_enabled  # noqa: E402
 from telemetry_agent.db import connect_admin  # noqa: E402
 from telemetry_agent.graph import quota_scope  # noqa: E402
+from telemetry_agent.modes import MODES, create_agent  # noqa: E402
 
 GOLDEN = Path(__file__).with_name("golden.jsonl")
 RESULTS = Path(__file__).with_name("results")
@@ -115,12 +117,31 @@ def load_cases(path: Path = GOLDEN) -> list[dict]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
-def result_names(cases_path: Path, stamp: str) -> tuple[str, str]:
+class Counted:
+    """Envuelve al modelo o a los embeddings y cuenta los pedidos, para comparar el costo de los modos.
+    No ve los reintentos que haga por dentro la libreria de Gemini."""
+
+    def __init__(self, real: Any) -> None:
+        self._real, self.calls = real, 0
+
+    def __getattr__(self, name: str) -> Any:
+        value = getattr(self._real, name)
+        if not callable(value):
+            return value
+
+        def call(*args: Any, **kwargs: Any) -> Any:
+            self.calls += 1
+            return value(*args, **kwargs)
+
+        return call
+
+
+def result_names(cases_path: Path, stamp: str, mode: str = "actual") -> tuple[str, str]:
     """Nombres de los archivos de resultado. El conjunto principal escribe latest.md; otro conjunto
     (por ejemplo el reservado) usa su propio nombre y nunca pisa el resultado del principal."""
-    if cases_path.resolve() == GOLDEN.resolve():
-        return f"{stamp}.json", "latest.md"
-    return f"{stamp}-{cases_path.stem}.json", f"latest-{cases_path.stem}.md"
+    suffix = "" if cases_path.resolve() == GOLDEN.resolve() else f"-{cases_path.stem}"
+    suffix += "" if mode == "actual" else f"-{mode}"
+    return f"{stamp}{suffix}.json", f"latest{suffix}.md"
 
 
 def table_counts(conn) -> dict[str, int]:
@@ -151,7 +172,8 @@ def evaluate_case(case: dict, resp, ref_values: list[Any] | None) -> dict[str, b
         checks["resultado_recortado"] = bool(resp.rows_truncated) and resp.rows is not None
     if "expect_source" in case:
         want = case["expect_source"]
-        checks["fuente_citada"] = any(
+        # Citar todo por las dudas no es citar bien.
+        checks["fuente_citada"] = not getattr(resp, "auto_cited", False) and any(
             s.archivo == want["archivo"] and s.pagina == want["pagina"] for s in resp.sources
         )
     if "answer_contains" in case:
@@ -211,6 +233,7 @@ def main() -> None:
     ap.add_argument("--delay", type=float, default=4.0, help="segundos entre casos (cuidar la cuota gratuita)")
     ap.add_argument("--cases", type=Path, default=GOLDEN,
                     help="archivo de casos; por defecto eval/golden.jsonl (por ejemplo eval/reservado.jsonl)")
+    ap.add_argument("--mode", choices=MODES, default="actual", help="modo del agente que se evalua")
     args = ap.parse_args()
 
     cases = load_cases(args.cases)
@@ -245,9 +268,11 @@ def main() -> None:
 
     from langchain_core.tracers.context import collect_runs
 
-    from telemetry_agent.graph import Agent
+    from telemetry_agent.embeddings import get_embedder
+    from telemetry_agent.llm import get_llm
 
-    agent = Agent()
+    llm, embedder = Counted(get_llm()), Counted(get_embedder())
+    agent = create_agent(args.mode, llm, embedder)
     client = None
     if tracing_enabled():
         from langsmith import Client
@@ -256,6 +281,7 @@ def main() -> None:
 
     def run_case(case: dict):
         thread = uuid.uuid4().hex
+        llm.calls = embedder.calls = 0  # como el tiempo: si el caso se reintenta, cuenta el ultimo intento
         started = time.perf_counter()
         error = None
         resp = None
@@ -287,9 +313,11 @@ def main() -> None:
         passed = bool(checks) and all(checks.values())
         results.append({
             "id": case["id"], "category": case["category"], "question": turns[-1], "passed": passed,
-            "checks": checks, "seconds": round(elapsed, 1), "route": getattr(resp, "route", None),
+            "checks": checks, "seconds": round(elapsed, 1), "llm_calls": llm.calls, "embedding_calls": embedder.calls, "route": getattr(resp, "route", None),
             "answer": getattr(resp, "answer", None), "sql": getattr(resp, "sql", None),
             "sources": [(s.archivo, s.pagina) for s in getattr(resp, "sources", [])],
+            "tool_calls": [c.model_dump(exclude={"result"}) for c in getattr(resp, "tool_calls", [])],
+            "decisions": [d.model_dump() for d in getattr(resp, "decisions", [])],
             "grounded": getattr(resp, "grounded", None), "error": error or getattr(resp, "error", None),
         })
         print(f"[{i + 1}/{len(cases)}] {'OK  ' if passed else 'FALLA'} {case['id']:10s} {elapsed:5.1f}s "
@@ -312,13 +340,14 @@ def main() -> None:
     done = {r["id"] for r in results}
     run_info = {
         "model": get_settings().gemini_model,
+        "mode": args.mode,
         "planned": len(cases),
         "not_run": [c["id"] for c in cases if c["id"] not in done],
         "stop_reason": stop_reason,
     }
     RESULTS.mkdir(exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    json_name, md_name = result_names(args.cases, stamp)
+    json_name, md_name = result_names(args.cases, stamp, args.mode)
     (RESULTS / json_name).write_text(
         json.dumps({"run": run_info, "summary": summary, "results": results}, ensure_ascii=False, indent=2),
         encoding="utf-8",
@@ -352,6 +381,8 @@ def summarize(results: list[dict], data_intact: bool) -> dict:
     p90 = times[int(0.9 * (len(times) - 1))] if times else 0.0
 
     return {
+        "llm_calls": sum(r.get("llm_calls", 0) for r in results),
+        "embedding_calls": sum(r.get("embedding_calls", 0) for r in results),
         "total": total, "passed": passed, "pass_rate": pct(passed, total),
         "by_category": {k: {"passed": p, "total": t} for k, (p, t) in by_cat.items()},
         "SC-001": {"value": pct(passed, total), "target": SC001_MIN_PASS * 100, "ok": passed / total >= SC001_MIN_PASS if total else False},
@@ -369,7 +400,7 @@ def to_markdown(summary: dict, results: list[dict], run_info: dict | None = None
 
     run_lines: list[str] = []
     if run_info:
-        run_lines = [f"Modelo: `{run_info['model']}`. Casos ejecutados: {summary['total']} de {run_info['planned']}.", ""]
+        run_lines = [f"Modo: {run_info.get('mode', 'actual')}. Modelo: `{run_info['model']}`. Casos ejecutados: {summary['total']} de {run_info['planned']}.", ""]
         if run_info["not_run"]:
             run_lines += [
                 "**Corrida incompleta**: se cortó por la cuota o por una caída del servicio del modelo. Los criterios de abajo se calculan "
@@ -381,7 +412,8 @@ def to_markdown(summary: dict, results: list[dict], run_info: dict | None = None
         f"# Resultado de la evaluación ({datetime.now().strftime('%Y-%m-%d %H:%M')})",
         "",
         *run_lines,
-        f"Casos aprobados: **{summary['passed']}/{summary['total']}** ({summary['pass_rate']}%).",
+        f"Casos aprobados: **{summary['passed']}/{summary['total']}** ({summary['pass_rate']}%). "
+        f"Llamadas al modelo: {summary.get('llm_calls', 0)}; a embeddings: {summary.get('embedding_calls', 0)}.",
         "",
         "| Criterio | Resultado | Estado |",
         "|---|---|---|",

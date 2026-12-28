@@ -35,9 +35,9 @@ order by c.relname
 """
 
 
-@lru_cache(maxsize=1)
-def build_schema_context() -> str:
-    tables = list(ALLOWED_TABLES)
+@lru_cache(maxsize=2)
+def build_schema_context(allowed: tuple[str, ...] = ALLOWED_TABLES) -> str:
+    tables = list(allowed)
     lines: list[str] = []
     text_columns: list[tuple[str, str]] = []
     with connect_readonly() as conn:
@@ -71,10 +71,12 @@ def build_schema_context() -> str:
         codes = [r[0] for r in conn.execute("select codigo from equipos order by codigo").fetchall()]
         lines.append("  - equipos.codigo: " + ", ".join(codes))
 
-        lo, hi = conn.execute(
-            "select min(fecha_hora) at time zone %s, max(fecha_hora) at time zone %s from lecturas",
-            (TIMEZONE, TIMEZONE),
-        ).fetchone()
+        lo = hi = None
+        if "lecturas" in allowed:
+            lo, hi = conn.execute(
+                "select min(fecha_hora) at time zone %s, max(fecha_hora) at time zone %s from lecturas",
+                (TIMEZONE, TIMEZONE),
+            ).fetchone()
         conn.rollback()
 
     if lo and hi:

@@ -5,16 +5,21 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 import anyio
+import psycopg
 import pytest
 from mcp import ClientSession
 from mcp.shared.memory import create_client_server_memory_streams
 from pydantic import BaseModel
 
 from telemetry_agent import tools as tools_module
+from telemetry_agent.db import QueryResult
+from telemetry_agent.embeddings import HashEmbedder
+from telemetry_agent.graph import Agent
 from telemetry_agent.llm import FakeLLM
 from telemetry_agent.mcp_server import build_server
+from telemetry_agent.modes import create_agent
 from telemetry_agent.tool_graph import ToolAgent
-from telemetry_agent.tools import TelemetryArgs, Tool, ToolError, build_tools, call_tool, query_telemetry
+from telemetry_agent.tools import TelemetryArgs, Tool, ToolError, build_tools, call_tool, query_telemetry, sql_tool
 
 PAGE = {"archivo": "manual.pdf", "pagina": 4, "texto": "Lubricar cada 2.500 horas."}
 
@@ -25,6 +30,7 @@ class EchoArgs(BaseModel):
 
 def fake_tools(run=lambda a: {"dato": 7, "clave": a.clave}, chunks=(PAGE,)) -> list[Tool]:
     docs = build_tools(None, retrieve_fn=lambda q, e, k: [dict(c) for c in chunks], telemetry=False)
+    docs = [t for t in docs if t.name == "buscar_manuales"]
     return [*docs, Tool("consultar_dato", "Un dato", EchoArgs, run)]
 
 
@@ -121,14 +127,43 @@ def test_no_data_is_said_by_the_code_not_by_the_model():
               "periodo": {"desde": "2020-01-01", "hasta": "2020-01-02"}, "motivo": "sin_mediciones_en_el_periodo"}
     tool = Tool("consultar_telemetria", "t", TelemetryArgs, lambda a: result)
     llm = FakeLLM([decide(consultar_telemetria=[{"activo": "equipo-1", "variable": "temperatura"}])])
-    res = ToolAgent(llm, [tool], context_text=lambda: "").ask("¿?")
+    res = ToolAgent(llm, [tool]).ask("¿?")
     assert res.answer == "No hay mediciones de temperatura del equipo equipo-1 entre 2020-01-01 y 2020-01-02."
     assert len(llm.calls) == 1 and len(res.data_sources) == 1
 
 
 def test_a_grounded_answer_without_citations_cites_everything_it_saw():
     res, _ = ask([decide(consultar_dato=[{"clave": "x"}]), synth()])
-    assert res.grounded and [d.tool for d in res.data_sources] == ["consultar_dato"]
+    assert res.grounded and res.auto_cited and [d.tool for d in res.data_sources] == ["consultar_dato"]
+
+
+def test_a_direct_reply_after_a_failed_call_is_not_trusted():
+    def run(a):
+        raise ToolError("no responde")
+
+    res, llm = ask([decide(consultar_dato=[{"clave": "x"}]), decide("responder_sin_fuentes", direct_reply="son 5")], fake_tools(run))
+    assert "5" not in res.answer and not res.grounded and len(llm.calls) == 2
+
+
+def test_calls_that_were_not_run_are_recorded_too():
+    res, _ = ask([decide("rechazar", direct_reply="No.", consultar_dato=[{"clave": "x"}])])
+    assert res.tool_calls == [] and res.decisions[0].tools == []
+    assert res.decisions[0].calls == [{"tool": "consultar_dato", "args": {"clave": "x"}}]
+
+
+def test_only_the_cited_queries_are_shown(monkeypatch, sql):
+    calls = [{"consulta": "select 1 as a from areas"}, {"consulta": "select 2 as b from equipos"}]
+    res, _ = ask([decide(consultar_sql=calls), synth(2)], [sql_tool(False)])
+    assert res.sql == "select 2 as b from equipos" and len(res.rows) == 1 and not res.auto_cited
+
+
+def test_a_greeting_works_without_a_database(monkeypatch):
+    def broken(allowed):
+        raise RuntimeError("sin base")
+
+    monkeypatch.setattr(tools_module, "build_schema_context", broken)
+    res, _ = ask([decide("responder_sin_fuentes", direct_reply="Hola.")], [sql_tool(False)])
+    assert res.answer == "Hola." and res.error is None
 
 
 def test_a_direct_reply_after_consulting_goes_through_the_synthesis():
@@ -164,6 +199,64 @@ def test_an_unexpected_error_keeps_the_record_and_the_other_results():
                  + [decide("evidencia_suficiente"), synth(1)], fake_tools(run))
     assert [(c.tool, c.ok) for c in res.tool_calls] == [("buscar_manuales", True), ("consultar_dato", False)]
     assert res.sources and res.error is None
+
+
+# ----------------------------------------------------------------------- sql
+@pytest.fixture
+def sql(monkeypatch):
+    """consultar_sql sin base: el validador es el de verdad."""
+    ran = []
+
+    def run(query, *a, **k):
+        ran.append(query)
+        return QueryResult(["n"], [{"n": 3}], truncated=False)
+
+    monkeypatch.setattr(tools_module, "run_readonly", run)
+    monkeypatch.setattr(tools_module, "data_period", lambda: "2026-08-01 a 2026-10-15")
+    monkeypatch.setattr(tools_module, "build_schema_context", lambda allowed: "tablas: " + ", ".join(allowed))
+    return ran
+
+
+def test_sql_tool_fills_the_same_fields_as_the_current_mode(sql):
+    res, llm = ask([decide(consultar_sql=[{"consulta": "select count(*) as n from alarmas;"}]), synth(1)], [sql_tool(False)])
+    assert (res.route, res.sql, res.rows) == ("sql", "select count(*) as n from alarmas", [{"n": 3}])
+    assert "tablas: areas" in llm.calls[0]["system"] and "2026-08-01 a 2026-10-15" in llm.calls[1]["user"]
+    assert res.data_sources[0].detail == "base de datos: select count(*) as n from alarmas"
+
+
+def test_sql_that_writes_is_refused_without_running_or_retrying(sql):
+    res, llm = ask([decide(consultar_sql=[{"consulta": "delete from alarmas"}])], [sql_tool(False)])
+    assert res.refused and res.sql is None and sql == [] and len(llm.calls) == 1
+
+
+def test_invalid_sql_can_be_corrected(sql):
+    res, _ = ask([decide(consultar_sql=[{"consulta": "select * from doc_chunks"}]),
+                  decide(consultar_sql=[{"consulta": "select * from equipos"}]), synth(1)], [sql_tool(False)])
+    assert [c.ok for c in res.tool_calls] == [False, True] and sql == ["select * from equipos"]
+
+
+def test_the_example_readings_are_not_available_when_connected(sql):
+    with pytest.raises(ToolError, match="lecturas"):
+        call_tool(sql_tool(True), {"consulta": "select * from lecturas"})
+    guide = sql_tool(True).guide()
+    assert sql == [] and "tablas: areas" in guide and "FROM lecturas" not in guide
+    assert call_tool(sql_tool(False), {"consulta": "select * from lecturas"})["filas"]
+
+
+def test_mcp_goes_through_the_validator_and_describes_the_tables(sql):
+    listed, result = over_mcp([sql_tool(False)], "consultar_sql", {"consulta": "drop table alarmas"})
+    assert result.is_error and sql == [] and "tablas: areas" in listed[0].description
+
+
+# --------------------------------------------------------------------- modos
+def test_the_current_mode_is_the_default(monkeypatch):
+    monkeypatch.delenv("MODO_AGENTE", raising=False)
+    assert isinstance(create_agent(None, FakeLLM([]), HashEmbedder()), Agent)
+    monkeypatch.setenv("MODO_AGENTE", "herramientas")
+    assert isinstance(create_agent(None, FakeLLM([]), HashEmbedder()), ToolAgent)
+    monkeypatch.setenv("MODO_AGENTE", "otro")
+    with pytest.raises(ValueError, match="MODO_AGENTE"):
+        create_agent(None, FakeLLM([]), HashEmbedder())
 
 
 # ---------------------------------------------------------------- telemetria
@@ -222,6 +315,11 @@ def test_mcp_reports_errors_without_leaking_connection_details():
 
     _, result = over_mcp(fake_tools(run), "consultar_dato", {"clave": "x"})
     assert result.is_error and "secreta" not in result.content[0].text
+    def no_connection(a):
+        raise psycopg.OperationalError('connection to server at "10.0.0.1", user "agent_ro" failed')
+
+    _, result = over_mcp(fake_tools(no_connection), "consultar_dato", {"clave": "x"})
+    assert result.is_error and "10.0.0.1" not in result.content[0].text
     _, result = over_mcp(fake_tools(), "consultar_dato", {})
     assert result.is_error and "clave" in result.content[0].text
     _, result = over_mcp(fake_tools(), "borrar_todo", {})

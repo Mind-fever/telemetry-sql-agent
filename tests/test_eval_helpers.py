@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "eval"))
 
 import run_eval as ev  # noqa: E402
 
+from telemetry_agent.embeddings import HashEmbedder  # noqa: E402
 from telemetry_agent.models import AgentResponse, Source  # noqa: E402
 
 
@@ -197,3 +198,18 @@ def test_report_names_the_model_and_flags_an_incomplete_run():
     assert "modelo-x" in full and "Corrida incompleta" not in full
     assert "Casos ejecutados: 1 de 3" in cut
     assert "Corrida incompleta" in cut and "b, c" in cut
+
+
+def test_each_mode_writes_its_own_result_and_calls_are_counted():
+    assert ev.result_names(ev.GOLDEN, "s", "herramientas") == ("s-herramientas.json", "latest-herramientas.md")
+    counted = ev.Counted(HashEmbedder())
+    assert counted.dimensions == HashEmbedder().dimensions and counted.calls == 0
+    counted.embed_query("x")
+    assert counted.calls == 1
+
+
+def test_a_citation_of_everything_does_not_count_as_a_right_citation():
+    case = {"category": "docs", "expect_source": {"archivo": "a.pdf", "pagina": 1}}
+    source = [Source(archivo="a.pdf", pagina=1, texto="")]
+    assert ev.evaluate_case(case, resp(sources=source), None)["fuente_citada"]
+    assert not ev.evaluate_case(case, resp(sources=source, auto_cited=True), None)["fuente_citada"]

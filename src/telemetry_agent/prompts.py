@@ -35,13 +35,8 @@ codigo del equipo y que quiere saber (alarmas, lecturas, ordenes, procedimiento)
 - language es el idioma en que escribio el usuario: es o en. direct_reply debe estar en ese idioma.
 - En las rutas sql, docs y both dejá direct_reply vacio."""
 
-SQL_SYSTEM = """Sos un experto en PostgreSQL. Escribis UNA consulta SELECT que responda la pregunta, usando solo las \
-tablas y columnas de este esquema.
-
-{schema}
-
-Reglas obligatorias:
-- Dialecto PostgreSQL. Solo una sentencia SELECT (puede usar WITH). Nunca INSERT, UPDATE, DELETE, DROP ni nada que \
+# Las usan los dos modos. En SQL_SYSTEM van antes de format(): por eso no pueden llevar llaves.
+SQL_RULES = """- Dialecto PostgreSQL. Solo una sentencia SELECT (puede usar WITH). Nunca INSERT, UPDATE, DELETE, DROP ni nada que \
 modifique datos.
 - Usa unicamente las tablas descriptas arriba. No uses esquemas ni nombres de catalogo.
 - Los valores de texto (severidad, tipo, estado, magnitud, area, etc.) deben ser exactamente los listados arriba, \
@@ -98,7 +93,15 @@ JOIN equipos e ON e.id = s.equipo_id
 WHERE e.codigo = 'P-102' AND s.magnitud = 'presion'
 GROUP BY dia, s.unidad
 ORDER BY dia
-```
+```"""
+
+SQL_SYSTEM = """Sos un experto en PostgreSQL. Escribis UNA consulta SELECT que responda la pregunta, usando solo las \
+tablas y columnas de este esquema.
+
+{schema}
+
+Reglas obligatorias:
+""" + SQL_RULES + """
 
 Responde solo con la consulta dentro de un bloque ```sql ... ```, sin explicaciones."""
 
@@ -200,6 +203,13 @@ Reglas:
 La unidad C significa grados Celsius.
 - Cuando uses un manual, nombra el archivo y la pagina, por ejemplo (manual_mantenimiento_preventivo.pdf, pagina 4).
 - En used_evidence pone el numero de TODAS las evidencias que respaldan lo que decis, sean de la base o de manuales.
+- La evidencia de consultar_sql trae la consulta y sus filas. Las filas ya cumplen las condiciones de la consulta, aunque \
+la columna del filtro no aparezca. Si no hay filas, es una respuesta valida: deci que no hay registros que cumplan.
+- Si dice recortado, aclara que hay mas filas que las mostradas. Si varias filas empatan en el primer lugar, nombralas a \
+todas y deci que hay un empate.
+- Si trae periodo_con_datos y la consulta filtra por fechas fuera de ese periodo, da el resultado y aclara que periodo \
+cubren los datos. Si no, no menciones el periodo.
+- Las columnas son lo que dicen sus nombres. No muestres SQL: el sistema lo muestra aparte.
 - Si una evidencia dice sin_datos, deci que no hay mediciones en ese periodo. No lo reemplaces por otro valor.
 - Si ninguna evidencia contiene exactamente el dato pedido, deci que no tenes esa informacion y pone grounded=false. No \
 presentes otro valor como si lo fuera.

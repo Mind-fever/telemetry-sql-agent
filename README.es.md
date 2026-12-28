@@ -128,7 +128,8 @@ docker compose exec -T db psql -U postgres -d telemetria -f /tmp/telemetria_dato
 | `GEMINI_MODEL` | Modelo de chat. Por defecto `gemini-3.5-flash-lite`. |
 | `GEMINI_EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS` | Embeddings. Por defecto `gemini-embedding-2` con 768 dimensiones. |
 | `LANGSMITH_TRACING`, `LANGSMITH_API_KEY`, `LANGSMITH_PROJECT` | Trazas en LangSmith. |
-| `SQL_MAX_ROWS`, `SQL_TIMEOUT_MS`, `SQL_MAX_RETRIES`, `RETRIEVAL_TOP_K` | Límites del agente. |
+| `SQL_MAX_ROWS`, `SQL_TIMEOUT_MS`, `SQL_MAX_RETRIES`, `RETRIEVAL_TOP_K`, `GEMINI_MAX_ATTEMPTS` | Límites del agente. |
+| `MODO_AGENTE`, `TELEMETRIA_CONECTADA` | Modo con herramientas (experimental, apagado). |
 | `NUBE_DATABASE_URL`, `NUBE_DATABASE_URL_RO` | Opcionales. Conexiones a la base de Neon, para desplegar en la nube (ver "Despliegue en la nube"). |
 
 El archivo `.env` no se sube al repositorio.
@@ -157,6 +158,35 @@ modo solo lectura y cada consulta tiene un timeout y un tope de filas.
 
 La respuesta del agente tiene siempre la misma forma (`specs/001-agente-sql-telemetria/contracts/agent-response.md`):
 respuesta, fuente elegida, consulta SQL, filas, fragmentos citados y si el pedido fue rechazado.
+
+## Modo con herramientas y servidor MCP (experimental)
+
+Está apagado: el modo por defecto es el de arriba. Con `MODO_AGENTE=herramientas`, el modelo elige en un paso
+propio qué herramientas usar y con qué parámetros, los nodos las ejecutan y recién después se redacta la
+respuesta. Cada decisión queda registrada con su motivo, también la de no consultar nada.
+
+| Herramienta | Qué hace | Cuándo está |
+|---|---|---|
+| `buscar_manuales` | Busca en los PDF y devuelve fragmentos con archivo y página | Siempre |
+| `consultar_sql` | Un SELECT escrito por el modelo, con el mismo validador y el mismo rol de solo lectura | Siempre |
+| `consultar_telemetria` | Mediciones de un equipo guardadas por el middleware. El SQL es fijo | Con `TELEMETRIA_CONECTADA=true` |
+
+Con la telemetría conectada, la tabla `lecturas` de ejemplo deja de estar disponible, para que no haya dos fuentes
+de mediciones.
+
+```bash
+MODO_AGENTE=herramientas python -m telemetry_agent.cli "¿Cuántas alarmas críticas hubo en septiembre?"
+python eval/run_eval.py --mode herramientas      # los mismos 43 casos; resultado en latest-herramientas.md
+```
+
+Las mismas herramientas se pueden usar desde otro cliente con el servidor MCP, que habla por entrada y salida
+estándar y no usa el modelo de chat. Por ejemplo, para Claude Code, desde la carpeta del repositorio:
+
+```bash
+claude mcp add telemetria -e PYTHONPATH=src -- .venv/Scripts/python -m telemetry_agent.mcp_server
+```
+
+La especificación, el plan y la comparación de los dos modos están en `specs/003-modo-herramientas/`.
 
 ## Evaluación
 
