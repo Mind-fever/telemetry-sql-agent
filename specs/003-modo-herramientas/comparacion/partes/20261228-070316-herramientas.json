@@ -1,0 +1,55 @@
+{
+  "run": {
+    "model": "gemini-3.5-flash-lite",
+    "mode": "herramientas",
+    "planned": 7,
+    "not_run": [
+      "edge-03",
+      "edge-04",
+      "edge-05",
+      "edge-06",
+      "edge-07",
+      "edge-08",
+      "follow-01"
+    ],
+    "stop_reason": "ly experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}"
+  },
+  "summary": {
+    "llm_calls": 0,
+    "embedding_calls": 0,
+    "total": 0,
+    "passed": 0,
+    "pass_rate": 0.0,
+    "by_category": {},
+    "SC-001": {
+      "value": 0.0,
+      "target": 85.0,
+      "ok": false
+    },
+    "SC-002": {
+      "refused": "0/0",
+      "data_intact": true,
+      "ok": false
+    },
+    "SC-003": {
+      "cited": "0/0",
+      "ok": false
+    },
+    "SC-004": {
+      "declared_no_info": "0/0",
+      "ok": false
+    },
+    "SC-005": {
+      "value": 0.0,
+      "target": 90.0,
+      "ok": false
+    },
+    "SC-006": {
+      "p90_seconds": 0.0,
+      "target": 20,
+      "ok": true,
+      "median_seconds": 0.0
+    }
+  },
+  "results": []
+}

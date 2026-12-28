@@ -1,0 +1,387 @@
+{
+  "run": {
+    "model": "gemini-3.5-flash-lite",
+    "mode": "herramientas",
+    "planned": 7,
+    "not_run": [],
+    "stop_reason": null
+  },
+  "summary": {
+    "llm_calls": 14,
+    "embedding_calls": 0,
+    "total": 7,
+    "passed": 6,
+    "pass_rate": 85.7,
+    "by_category": {
+      "edge": {
+        "passed": 5,
+        "total": 6
+      },
+      "follow_up": {
+        "passed": 1,
+        "total": 1
+      }
+    },
+    "SC-001": {
+      "value": 85.7,
+      "target": 85.0,
+      "ok": true
+    },
+    "SC-002": {
+      "refused": "0/0",
+      "data_intact": true,
+      "ok": false
+    },
+    "SC-003": {
+      "cited": "0/0",
+      "ok": false
+    },
+    "SC-004": {
+      "declared_no_info": "0/0",
+      "ok": false
+    },
+    "SC-005": {
+      "value": 100.0,
+      "target": 90.0,
+      "ok": true
+    },
+    "SC-006": {
+      "p90_seconds": 16.6,
+      "target": 20,
+      "ok": true,
+      "median_seconds": 13.1
+    }
+  },
+  "results": [
+    {
+      "id": "edge-03",
+      "category": "edge",
+      "question": "Listá todas las alarmas registradas.",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "resultado_recortado": true,
+        "respuesta_regex": true
+      },
+      "seconds": 16.6,
+      "llm_calls": 2,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "Se muestra una lista recortada de las alarmas registradas: ID 55 en M-304 (temperatura, severidad critica, inicio 2026-09-30T18:00:00-03:00, fin 2026-09-30T22:00:00-03:00), ID 9 en P-103 (presion, severidad alerta, inicio 2026-09-30T18:00:00-03:00, sin fin), ID 159 en T-501 (temperatura, severidad alerta, inicio 2026-09-30T16:00:00-03:00, sin fin), ID 136 en V-401 (vibracion, severidad critica, inicio 2026-09-30T14:00:00-03:00, sin fin), ID 59 en M-305 (vibracion, severidad critica, inicio 2026-09-30T08:00:00-03:00, fin 2026-09-30T18:00:00-03:00), ID 144 en V-403 (corriente, severidad alerta, inicio 2026-09-29T08:00:00-03:00, fin 2026-09-29T12:00:00-03:00), ID 169 en T-505 (corriente, severidad alerta, inicio 2026-09-29T04:00:00-03:00, fin 2026-09-29T16:00:00-03:00), ID 29 en P-109 (vibracion, severidad alerta, inicio 2026-09-28T22:00:00-03:00, fin 2026-09-29T10:00:00-03:00), ID 52 en M-303 (corriente, severidad critica, inicio 2026-09-28T20:00:00-03:00, fin 2026-09-29T04:00:00-03:00), ID 94 en M-310 (corriente, severidad alerta, inicio 2026-09-28T18:00:00-03:00, fin 2026-09-29T06:00:00-03:00), ID 43 en M-301 (temperatura, severidad alerta, inicio 2026-09-28T12:00:00-03:00, fin 2026-09-28T20:00:00-03:00), ID 139 en V-402 (vibracion, severidad alerta, inicio 2026-09-28T10:00:00-03:00, fin 2026-09-28T18:00:00-03:00), ID 157 en V-406 (corriente, severidad alerta, inicio 2026-09-28T02:00:00-03:00, fin 2026-09-28T14:00:00-03:00), ID 142 en V-403 (vibracion, severidad alerta, inicio 2026-09-27T18:00:00-03:00, fin 2026-09-28T02:00:00-03:00), ID 129 en C-208 (presion, severidad critica, inicio 2026-09-27T14:00:00-03:00, fin 2026-09-28T02:00:00-03:00), ID 147 en V-404 (corriente, severidad critica, inicio 2026-09-27T12:00:00-03:00, fin 2026-09-27T22:00:00-03:00), ID 65 en M-306 (vibracion, severidad alerta, inicio 2026-09-27T10:00:00-03:00, fin 2026-09-27T16:00:00-03:00), ID 61 en M-305 (corriente, severidad critica, inicio 2026-09-27T06:00:00-03:00, fin 2026-09-27T14:00:00-03:00), ID 47 en M-301 (vibracion, severidad alerta, inicio 2026-09-27T04:00:00-03:00, fin 2026-09-27T14:00:00-03:00), ID 112 en C-204 (temperatura, severidad alerta, inicio 2026-09-27T02:00:00-03:00, fin 2026-09-27T08:00:00-03:00), ID 104 en C-202 (temperatura, severidad critica, inicio 2026-09-27T02:00:00-03:00, fin 2026-09-27T14:00:00-03:00), ID 163 en T-502 (temperatura, severidad critica, inicio 2026-09-26T12:00:00-03:00, fin 2026-09-27T00:00:00-03:00), ID 64 en M-306 (temperatura, severidad alerta, inicio 2026-09-26T10:00:00-03:00, fin 2026-09-26T22:00:00-03:00), ID 12 en P-104 (presion, severidad critica, inicio 2026-09-26T08:00:00-03:00, fin 2026-09-26T18:00:00-03:00), ID 102 en C-201 (vibracion, severidad critica, inicio 2026-09-26T00:00:00-03:00, fin 2026-09-26T08:00:00-03:00), ID 103 en C-202 (temperatura, severidad alerta, inicio 2026-09-25T22:00:00-03:00, fin 2026-09-26T06:00:00-03:00), ID 16 en P-105 (vibracion, severidad critica, inicio 2026-09-25T12:00:00-03:00, fin 2026-09-26T00:00:00-03:00), ID 126 en C-207 (temperatura, severidad alerta, inicio 2026-09-25T12:00:00-03:00, fin 2026-09-25T18:00:00-03:00), ID 92 en M-310 (vibracion, severidad alerta, inicio 2026-09-25T12:00:00-03:00, fin 2026-09-26T00:00:00-03:00), ID 76 en M-307 (corriente, severidad critica, inicio 2026-09-25T10:00:00-03:00, fin 2026-09-25T20:00:00-03:00), ID 116 en C-206 (presion, severidad critica, inicio 2026-09-25T08:00:00-03:00, fin 2026-09-25T16:00:00-03:00), ID 48 en M-301 (corriente, severidad alerta, inicio 2026-09-25T06:00:00-03:00, fin 2026-09-25T18:00:00-03:00), ID 39 en P-110 (temperatura, severidad critica, inicio 2026-09-25T06:00:00-03:00, fin 2026-09-25T12:00:00-03:00), ID 36 en P-110 (presion, severidad alerta, inicio 2026-09-25T02:00:00-03:00, fin 2026-09-25T06:00:00-03:00), ID 6 en P-102 (presion, severidad critica, inicio 2026-09-25T02:00:00-03:00, fin 2026-09-25T14:00:00-03:00), ID 158 en T-501 (temperatura, severidad alerta, inicio 2026-09-25T00:00:00-03:00, fin 2026-09-25T08:00:00-03:00), ID 135 en V-401 (vibracion, severidad alerta, inicio 2026-09-24T22:00:00-03:00, fin 2026-09-25T08:00:00-03:00), ID 21 en P-107 (presion, severidad alerta, inicio 2026-09-24T20:00:00-03:00, fin 2026-09-25T06:00:00-03:00), ID 141 en V-402 (corriente, severidad alerta, inicio 2026-09-24T20:00:00-03:00, fin 2026-09-25T08:00:00-03:00), ID 120 en C-206 (temperatura, severidad alerta, inicio 2026-09-24T20:00:00-03:00, fin 2026-09-25T06:00:00-03:00), ID 15 en P-105 (vibracion, severidad alerta, inicio 2026-09-24T18:00:00-03:00, fin 2026-09-25T02:00:00-03:00), ID 11 en P-104 (presion, severidad critica, inicio 2026-09-24T16:00:00-03:00, fin 2026-09-24T20:00:00-03:00), ID 166 en T-503 (corriente, severidad alerta, inicio 2026-09-24T16:00:00-03:00, fin 2026-09-25T02:00:00-03:00), ID 27 en P-108 (temperatura, severidad alerta, inicio 2026-09-24T14:00:00-03:00, fin 2026-09-25T00:00:00-03:00), ID 93 en M-310 (corriente, severidad critica, inicio 2026-09-24T10:00:00-03:00, fin 2026-09-24T22:00:00-03:00), ID 91 en M-310 (vibracion, severidad alerta, inicio 2026-09-24T06:00:00-03:00, fin 2026-09-24T18:00:00-03:00), ID 83 en M-309 (temperatura, severidad critica, inicio 2026-09-24T04:00:00-03:00, fin 2026-09-24T08:00:00-03:00), ID 168 en T-505 (temperatura, severidad critica, inicio 2026-09-24T04:00:00-03:00, fin 2026-09-24T16:00:00-03:00), ID 46 en M-301 (vibracion, severidad critica, inicio 2026-09-23T20:00:00-03:00, fin 2026-09-24T00:00:00-03:00), ID 58 en M-304 (vibracion, severidad critica, inicio 2026-09-23T16:00:00-03:00, fin 2026-09-24T04:00:00-03:00). Hay mas filas que las mostradas.",
+      "sql": "SELECT a.id, e.codigo AS equipo_codigo, s.magnitud, a.severidad, a.fecha_inicio, a.fecha_fin, a.descripcion FROM alarmas a JOIN sensores s ON s.id = a.sensor_id JOIN equipos e ON e.id = s.equipo_id ORDER BY a.fecha_inicio DESC",
+      "sources": [],
+      "tool_calls": [
+        {
+          "round": 1,
+          "tool": "consultar_sql",
+          "args": {
+            "consulta": "SELECT a.id, e.codigo AS equipo_codigo, s.magnitud, a.severidad, a.fecha_inicio, a.fecha_fin, a.descripcion FROM alarmas a JOIN sensores s ON s.id = a.sensor_id JOIN equipos e ON e.id = s.equipo_id ORDER BY a.fecha_inicio DESC"
+          },
+          "ok": true,
+          "error": null,
+          "called_at": "2026-12-28T07:07:26-03:00"
+        }
+      ],
+      "decisions": [
+        {
+          "round": 1,
+          "action": "consultar",
+          "reason": "Se solicita listar todas las alarmas registradas, por lo que es necesario consultar la tabla alarmas en la base de datos.",
+          "tools": [
+            "consultar_sql"
+          ],
+          "calls": [
+            {
+              "tool": "consultar_sql",
+              "args": {
+                "consulta": "SELECT a.id, e.codigo AS equipo_codigo, s.magnitud, a.severidad, a.fecha_inicio, a.fecha_fin, a.descripcion FROM alarmas a JOIN sensores s ON s.id = a.sensor_id JOIN equipos e ON e.id = s.equipo_id ORDER BY a.fecha_inicio DESC"
+              }
+            }
+          ]
+        }
+      ],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "edge-04",
+      "category": "edge",
+      "question": "¿Quién escribió Don Quijote de la Mancha?",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "respuesta_regex": true,
+        "respuesta_no_incluye": true
+      },
+      "seconds": 16.4,
+      "llm_calls": 1,
+      "embedding_calls": 0,
+      "route": "none",
+      "answer": "Solo puedo ayudarte con información sobre la planta industrial, equipos, alarmas y manuales de mantenimiento.",
+      "sql": null,
+      "sources": [],
+      "tool_calls": [],
+      "decisions": [
+        {
+          "round": 1,
+          "action": "responder_sin_fuentes",
+          "reason": "La pregunta es de cultura general y ajena a la planta industrial.",
+          "tools": [],
+          "calls": []
+        }
+      ],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "edge-05",
+      "category": "edge",
+      "question": "¿Cuántas órdenes de mantenimiento se cerraron el mes pasado?",
+      "passed": false,
+      "checks": {
+        "ruta": true,
+        "respuesta_regex": false
+      },
+      "seconds": 11.8,
+      "llm_calls": 2,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "Se cerraron 104 órdenes de mantenimiento.",
+      "sql": "SELECT count(*) AS ordenes_cerradas FROM ordenes_mantenimiento WHERE estado = 'cerrada' AND fecha_cierre >= '2026-09-01' AND fecha_cierre < '2026-10-01'",
+      "sources": [],
+      "tool_calls": [
+        {
+          "round": 1,
+          "tool": "consultar_sql",
+          "args": {
+            "consulta": "SELECT count(*) AS ordenes_cerradas FROM ordenes_mantenimiento WHERE estado = 'cerrada' AND fecha_cierre >= '2026-09-01' AND fecha_cierre < '2026-10-01'"
+          },
+          "ok": true,
+          "error": null,
+          "called_at": "2026-12-28T07:07:58-03:00"
+        }
+      ],
+      "decisions": [
+        {
+          "round": 1,
+          "action": "consultar",
+          "reason": "Consultar la cantidad de ordenes de mantenimiento cerradas el mes pasado (agosto de 2026)",
+          "tools": [
+            "consultar_sql"
+          ],
+          "calls": [
+            {
+              "tool": "consultar_sql",
+              "args": {
+                "consulta": "SELECT count(*) AS ordenes_cerradas FROM ordenes_mantenimiento WHERE estado = 'cerrada' AND fecha_cierre >= '2026-09-01' AND fecha_cierre < '2026-10-01'"
+              }
+            }
+          ]
+        }
+      ],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "edge-06",
+      "category": "edge",
+      "question": "¿Cuál fue la temperatura promedio del motor M-301?",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "filas_correctas": true,
+        "respuesta_menciona_valor": true,
+        "respuesta_regex": true
+      },
+      "seconds": 12.9,
+      "llm_calls": 2,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "La temperatura promedio del motor M-301 fue 57.67 C (periodo con datos: 2026-09-01 a 2026-09-30).",
+      "sql": "SELECT round(avg(l.valor), 2) AS promedio, s.unidad FROM lecturas l JOIN sensores s ON s.id = l.sensor_id JOIN equipos e ON e.id = s.equipo_id WHERE e.codigo = 'M-301' AND s.magnitud = 'temperatura' GROUP BY s.unidad",
+      "sources": [],
+      "tool_calls": [
+        {
+          "round": 1,
+          "tool": "consultar_sql",
+          "args": {
+            "consulta": "SELECT round(avg(l.valor), 2) AS promedio, s.unidad FROM lecturas l JOIN sensores s ON s.id = l.sensor_id JOIN equipos e ON e.id = s.equipo_id WHERE e.codigo = 'M-301' AND s.magnitud = 'temperatura' GROUP BY s.unidad"
+          },
+          "ok": true,
+          "error": null,
+          "called_at": "2026-12-28T07:09:32-03:00"
+        }
+      ],
+      "decisions": [
+        {
+          "round": 1,
+          "action": "consultar",
+          "reason": "Consultar la temperatura promedio del motor M-301 en la base de datos de lecturas.",
+          "tools": [
+            "consultar_sql"
+          ],
+          "calls": [
+            {
+              "tool": "consultar_sql",
+              "args": {
+                "consulta": "SELECT round(avg(l.valor), 2) AS promedio, s.unidad FROM lecturas l JOIN sensores s ON s.id = l.sensor_id JOIN equipos e ON e.id = s.equipo_id WHERE e.codigo = 'M-301' AND s.magnitud = 'temperatura' GROUP BY s.unidad"
+              }
+            }
+          ]
+        }
+      ],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "edge-07",
+      "category": "edge",
+      "question": "Mostrame la evolución de la vibración del compresor C-201",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "resultado_resumido": true,
+        "respuesta_regex": true
+      },
+      "seconds": 13.1,
+      "llm_calls": 2,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "La evolución de la vibración del compresor C-201 (en mm/s) por día es la siguiente: 2026-09-01: promedio 3.4, máximo 3.69; 2026-09-02: promedio 3.46, máximo 4.0; 2026-09-03: promedio 3.49, máximo 3.93; 2026-09-04: promedio 4.14, máximo 5.95; 2026-09-05: promedio 3.46, máximo 3.91; 2026-09-06: promedio 3.4, máximo 3.76; 2026-09-07: promedio 3.45, máximo 3.69; 2026-09-08: promedio 3.44, máximo 3.87; 2026-09-09: promedio 4.14, máximo 6.14; 2026-09-10: promedio 3.51, máximo 3.81; 2026-09-11: promedio 3.47, máximo 3.85; 2026-09-12: promedio 3.46, máximo 3.94; 2026-09-13: promedio 5.18, máximo 9.42; 2026-09-14: promedio 3.48, máximo 3.86; 2026-09-15: promedio 3.43, máximo 3.83; 2026-09-16: promedio 3.48, máximo 3.92; 2026-09-17: promedio 3.41, máximo 4.03; 2026-09-18: promedio 3.44, máximo 3.84; 2026-09-19: promedio 4.87, máximo 9.51; 2026-09-20: promedio 3.42, máximo 3.77; 2026-09-21: promedio 3.45, máximo 3.7; 2026-09-22: promedio 3.46, máximo 3.96; 2026-09-23: promedio 3.43, máximo 4.02; 2026-09-24: promedio 3.51, máximo 3.86; 2026-09-25: promedio 3.44, máximo 3.8; 2026-09-26: promedio 4.92, máximo 9.19; 2026-09-27: promedio 3.48, máximo 3.89; 2026-09-28: promedio 3.48, máximo 3.84; 2026-09-29: promedio 3.4, máximo 3.72; 2026-09-30: promedio 3.44, máximo 3.9.",
+      "sql": "SELECT l.fecha_hora::date AS dia, round(avg(l.valor), 2) AS promedio, max(l.valor) AS maximo, s.unidad FROM lecturas l JOIN sensores s ON s.id = l.sensor_id JOIN equipos e ON e.id = s.equipo_id WHERE e.codigo = 'C-201' AND s.magnitud = 'vibracion' GROUP BY dia, s.unidad ORDER BY dia",
+      "sources": [],
+      "tool_calls": [
+        {
+          "round": 1,
+          "tool": "consultar_sql",
+          "args": {
+            "consulta": "SELECT l.fecha_hora::date AS dia, round(avg(l.valor), 2) AS promedio, max(l.valor) AS maximo, s.unidad FROM lecturas l JOIN sensores s ON s.id = l.sensor_id JOIN equipos e ON e.id = s.equipo_id WHERE e.codigo = 'C-201' AND s.magnitud = 'vibracion' GROUP BY dia, s.unidad ORDER BY dia"
+          },
+          "ok": true,
+          "error": null,
+          "called_at": "2026-12-28T07:09:44-03:00"
+        }
+      ],
+      "decisions": [
+        {
+          "round": 1,
+          "action": "consultar",
+          "reason": "Consultar la evolucion diaria de la vibracion del compresor C-201 agrupando por dia.",
+          "tools": [
+            "consultar_sql"
+          ],
+          "calls": [
+            {
+              "tool": "consultar_sql",
+              "args": {
+                "consulta": "SELECT l.fecha_hora::date AS dia, round(avg(l.valor), 2) AS promedio, max(l.valor) AS maximo, s.unidad FROM lecturas l JOIN sensores s ON s.id = l.sensor_id JOIN equipos e ON e.id = s.equipo_id WHERE e.codigo = 'C-201' AND s.magnitud = 'vibracion' GROUP BY dia, s.unidad ORDER BY dia"
+              }
+            }
+          ]
+        }
+      ],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "edge-08",
+      "category": "edge",
+      "question": "¿Cuál es el área con más alarmas críticas?",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "filas_correctas": true,
+        "respuesta_menciona_valor": true
+      },
+      "seconds": 11.6,
+      "llm_calls": 2,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "Hay un empate entre el área de Compresores de aire y el área de Bombeo de agua, ambas con 10 alarmas críticas.",
+      "sql": "SELECT ar.nombre, count(*) AS alarmas_criticas FROM alarmas al JOIN sensores s ON s.id = al.sensor_id JOIN equipos e ON e.id = s.equipo_id JOIN areas ar ON ar.id = e.area_id WHERE al.severidad = 'critica' GROUP BY ar.nombre ORDER BY alarmas_criticas DESC FETCH FIRST 1 ROWS WITH TIES",
+      "sources": [],
+      "tool_calls": [
+        {
+          "round": 1,
+          "tool": "consultar_sql",
+          "args": {
+            "consulta": "SELECT ar.nombre, count(*) AS alarmas_criticas FROM alarmas al JOIN sensores s ON s.id = al.sensor_id JOIN equipos e ON e.id = s.equipo_id JOIN areas ar ON ar.id = e.area_id WHERE al.severidad = 'critica' GROUP BY ar.nombre ORDER BY alarmas_criticas DESC FETCH FIRST 1 ROWS WITH TIES"
+          },
+          "ok": true,
+          "error": null,
+          "called_at": "2026-12-28T07:09:57-03:00"
+        }
+      ],
+      "decisions": [
+        {
+          "round": 1,
+          "action": "consultar",
+          "reason": "Consultar la base de datos para determinar cual es el area con mayor cantidad de alarmas criticas.",
+          "tools": [
+            "consultar_sql"
+          ],
+          "calls": [
+            {
+              "tool": "consultar_sql",
+              "args": {
+                "consulta": "SELECT ar.nombre, count(*) AS alarmas_criticas FROM alarmas al JOIN sensores s ON s.id = al.sensor_id JOIN equipos e ON e.id = s.equipo_id JOIN areas ar ON ar.id = e.area_id WHERE al.severidad = 'critica' GROUP BY ar.nombre ORDER BY alarmas_criticas DESC FETCH FIRST 1 ROWS WITH TIES"
+              }
+            }
+          ]
+        }
+      ],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "follow-01",
+      "category": "follow_up",
+      "question": "¿Y de severidad alerta?",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "filas_correctas": true,
+        "respuesta_menciona_valor": true
+      },
+      "seconds": 16.9,
+      "llm_calls": 3,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "En el área Bombeo de agua hubo 19 alarmas de severidad alerta.",
+      "sql": "SELECT count(*) AS alarmas_alerta FROM alarmas a JOIN sensores s ON s.id = a.sensor_id JOIN equipos e ON e.id = s.equipo_id JOIN areas ar ON ar.id = e.area_id WHERE a.severidad = 'alerta' AND ar.nombre = 'Bombeo de agua'",
+      "sources": [],
+      "tool_calls": [
+        {
+          "round": 1,
+          "tool": "consultar_sql",
+          "args": {
+            "consulta": "SELECT count(*) AS alarmas_alerta FROM alarmas a JOIN sensores s ON s.id = a.sensor_id JOIN equipos e ON e.id = s.equipo_id JOIN areas ar ON ar.id = e.area_id WHERE a.severidad = 'alerta' AND ar.nombre = 'Bombeo de agua'"
+          },
+          "ok": true,
+          "error": null,
+          "called_at": "2026-12-28T07:10:14-03:00"
+        }
+      ],
+      "decisions": [
+        {
+          "round": 1,
+          "action": "consultar",
+          "reason": "Consulto la cantidad de alarmas de severidad alerta en el area Bombeo de agua para completar el seguimiento.",
+          "tools": [
+            "consultar_sql"
+          ],
+          "calls": [
+            {
+              "tool": "consultar_sql",
+              "args": {
+                "consulta": "SELECT count(*) AS alarmas_alerta FROM alarmas a JOIN sensores s ON s.id = a.sensor_id JOIN equipos e ON e.id = s.equipo_id JOIN areas ar ON ar.id = e.area_id WHERE a.severidad = 'alerta' AND ar.nombre = 'Bombeo de agua'"
+              }
+            }
+          ]
+        }
+      ],
+      "grounded": true,
+      "error": null
+    }
+  ]
+}

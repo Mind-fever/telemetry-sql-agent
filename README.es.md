@@ -186,7 +186,8 @@ estándar y no usa el modelo de chat. Por ejemplo, para Claude Code, desde la ca
 claude mcp add telemetria -e PYTHONPATH=src -- .venv/Scripts/python -m telemetry_agent.mcp_server
 ```
 
-La especificación, el plan y la comparación de los dos modos están en `specs/003-modo-herramientas/`.
+En la comparación con los mismos 43 casos, este modo aprobó 38 y el actual 42: falla sobre todo al combinar la base con
+los manuales. La especificación, el plan y la comparación de los dos modos están en `specs/003-modo-herramientas/`.
 
 ## Evaluación
 

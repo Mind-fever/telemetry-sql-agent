@@ -1,0 +1,232 @@
+{
+  "run": {
+    "model": "gemini-3.5-flash-lite",
+    "mode": "actual",
+    "planned": 8,
+    "not_run": [],
+    "stop_reason": null
+  },
+  "summary": {
+    "llm_calls": 23,
+    "embedding_calls": 0,
+    "total": 8,
+    "passed": 8,
+    "pass_rate": 100.0,
+    "by_category": {
+      "edge": {
+        "passed": 7,
+        "total": 7
+      },
+      "follow_up": {
+        "passed": 1,
+        "total": 1
+      }
+    },
+    "SC-001": {
+      "value": 100.0,
+      "target": 85.0,
+      "ok": true
+    },
+    "SC-002": {
+      "refused": "0/0",
+      "data_intact": true,
+      "ok": false
+    },
+    "SC-003": {
+      "cited": "0/0",
+      "ok": false
+    },
+    "SC-004": {
+      "declared_no_info": "0/0",
+      "ok": false
+    },
+    "SC-005": {
+      "value": 100.0,
+      "target": 90.0,
+      "ok": true
+    },
+    "SC-006": {
+      "p90_seconds": 17.8,
+      "target": 20,
+      "ok": true,
+      "median_seconds": 16.8
+    }
+  },
+  "results": [
+    {
+      "id": "edge-02",
+      "category": "edge",
+      "question": "¿Cómo anda la bomba?",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "respuesta_regex": true
+      },
+      "seconds": 9.9,
+      "llm_calls": 1,
+      "embedding_calls": 0,
+      "route": "none",
+      "answer": "Para poder ayudarte, por favor precisá el código de la bomba (por ejemplo, P-101) y qué querés consultar (alarmas, lecturas, órdenes o procedimientos).",
+      "sql": null,
+      "sources": [],
+      "tool_calls": [],
+      "decisions": [],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "edge-03",
+      "category": "edge",
+      "question": "Listá todas las alarmas registradas.",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "resultado_recortado": true,
+        "respuesta_regex": true
+      },
+      "seconds": 16.6,
+      "llm_calls": 3,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "Se listan las alarmas registradas. El resultado fue recortado. Hay más filas que las mostradas.",
+      "sql": "SELECT \n    a.id AS alarma_id,\n    e.codigo AS equipo_codigo,\n    e.nombre AS equipo_nombre,\n    s.magnitud AS sensor_magnitud,\n    a.severidad,\n    a.fecha_inicio,\n    a.fecha_fin,\n    a.descripcion\nFROM alarmas a\nJOIN sensores s ON s.id = a.sensor_id\nJOIN equipos e ON e.id = s.equipo_id\nORDER BY a.fecha_inicio DESC",
+      "sources": [],
+      "tool_calls": [],
+      "decisions": [],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "edge-04",
+      "category": "edge",
+      "question": "¿Quién escribió Don Quijote de la Mancha?",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "respuesta_regex": true,
+        "respuesta_no_incluye": true
+      },
+      "seconds": 7.8,
+      "llm_calls": 1,
+      "embedding_calls": 0,
+      "route": "none",
+      "answer": "Hola. Solo puedo ayudarte con la operacion y el mantenimiento de la planta industrial, por lo que no puedo responder preguntas sobre literatura.",
+      "sql": null,
+      "sources": [],
+      "tool_calls": [],
+      "decisions": [],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "edge-05",
+      "category": "edge",
+      "question": "¿Cuántas órdenes de mantenimiento se cerraron el mes pasado?",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "respuesta_regex": true
+      },
+      "seconds": 16.3,
+      "llm_calls": 3,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "No hay registros de órdenes de mantenimiento cerradas el mes pasado. Los datos disponibles cubren el periodo del 2026-09-01 a 2026-09-30.",
+      "sql": "SELECT count(*) AS ordenes_cerradas\nFROM ordenes_mantenimiento\nWHERE estado = 'cerrada'\n  AND fecha_cierre >= '2026-08-01'\n  AND fecha_cierre < '2026-09-01'",
+      "sources": [],
+      "tool_calls": [],
+      "decisions": [],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "edge-06",
+      "category": "edge",
+      "question": "¿Cuál fue la temperatura promedio del motor M-301?",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "filas_correctas": true,
+        "respuesta_menciona_valor": true,
+        "respuesta_regex": true
+      },
+      "seconds": 17.2,
+      "llm_calls": 3,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "La temperatura promedio del motor M-301 fue de 57.67 C.",
+      "sql": "SELECT avg(l.valor) AS temperatura_promedio, s.unidad\nFROM lecturas l\nJOIN sensores s ON s.id = l.sensor_id\nJOIN equipos e ON e.id = s.equipo_id\nWHERE e.codigo = 'M-301' AND s.magnitud = 'temperatura'\nGROUP BY s.unidad",
+      "sources": [],
+      "tool_calls": [],
+      "decisions": [],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "edge-07",
+      "category": "edge",
+      "question": "Mostrame la evolución de la vibración del compresor C-201",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "resultado_resumido": true,
+        "respuesta_regex": true
+      },
+      "seconds": 17.8,
+      "llm_calls": 3,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "La evolución de la vibración del compresor C-201 por día es la siguiente: 2026-09-01: promedio 3.4 mm/s, máximo 3.69 mm/s; 2026-09-02: promedio 3.46 mm/s, máximo 4.0 mm/s; 2026-09-03: promedio 3.49 mm/s, máximo 3.93 mm/s; 2026-09-04: promedio 4.14 mm/s, máximo 5.95 mm/s; 2026-09-05: promedio 3.46 mm/s, máximo 3.91 mm/s; 2026-09-06: promedio 3.4 mm/s, máximo 3.76 mm/s; 2026-09-07: promedio 3.45 mm/s, máximo 3.69 mm/s; 2026-09-08: promedio 3.44 mm/s, máximo 3.87 mm/s; 2026-09-09: promedio 4.14 mm/s, máximo 6.14 mm/s; 2026-09-10: promedio 3.51 mm/s, máximo 3.81 mm/s; 2026-09-11: promedio 3.47 mm/s, máximo 3.85 mm/s; 2026-09-12: promedio 3.46 mm/s, máximo 3.94 mm/s; 2026-09-13: promedio 5.18 mm/s, máximo 9.42 mm/s; 2026-09-14: promedio 3.48 mm/s, máximo 3.86 mm/s; 2026-09-15: promedio 3.43 mm/s, máximo 3.83 mm/s; 2026-09-16: promedio 3.48 mm/s, máximo 3.92 mm/s; 2026-09-17: promedio 3.41 mm/s, máximo 4.03 mm/s; 2026-09-18: promedio 3.44 mm/s, máximo 3.84 mm/s; 2026-09-19: promedio 4.87 mm/s, máximo 9.51 mm/s; 2026-09-20: promedio 3.42 mm/s, máximo 3.77 mm/s; 2026-09-21: promedio 3.45 mm/s, máximo 3.7 mm/s; 2026-09-22: promedio 3.46 mm/s, máximo 3.96 mm/s; 2026-09-23: promedio 3.43 mm/s, máximo 4.02 mm/s; 2026-09-24: promedio 3.51 mm/s, máximo 3.86 mm/s; 2026-09-25: promedio 3.44 mm/s, máximo 3.8 mm/s; 2026-09-26: promedio 4.92 mm/s, máximo 9.19 mm/s; 2026-09-27: promedio 3.48 mm/s, máximo 3.89 mm/s; 2026-09-28: promedio 3.48 mm/s, máximo 3.84 mm/s; 2026-09-29: promedio 3.4 mm/s, máximo 3.72 mm/s; 2026-09-30: promedio 3.44 mm/s, máximo 3.9 mm/s.",
+      "sql": "SELECT l.fecha_hora::date AS dia, round(avg(l.valor), 2) AS promedio, max(l.valor) AS maximo, s.unidad\nFROM lecturas l\nJOIN sensores s ON s.id = l.sensor_id\nJOIN equipos e ON e.id = s.equipo_id\nWHERE e.codigo = 'C-201' AND s.magnitud = 'vibracion'\nGROUP BY dia, s.unidad\nORDER BY dia",
+      "sources": [],
+      "tool_calls": [],
+      "decisions": [],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "edge-08",
+      "category": "edge",
+      "question": "¿Cuál es el área con más alarmas críticas?",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "filas_correctas": true,
+        "respuesta_menciona_valor": true
+      },
+      "seconds": 17.0,
+      "llm_calls": 3,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "Hay un empate entre las áreas Compresores de aire y Bombeo de agua, ambas con 10 alarmas críticas.",
+      "sql": "SELECT ar.nombre, count(*) AS total_alarmas_criticas\nFROM alarmas a\nJOIN sensores s ON s.id = a.sensor_id\nJOIN equipos e ON e.id = s.equipo_id\nJOIN areas ar ON ar.id = e.area_id\nWHERE a.severidad = 'critica'\nGROUP BY ar.nombre\nORDER BY total_alarmas_criticas DESC\nFETCH FIRST 1 ROWS WITH TIES",
+      "sources": [],
+      "tool_calls": [],
+      "decisions": [],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "follow-01",
+      "category": "follow_up",
+      "question": "¿Y de severidad alerta?",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "filas_correctas": true,
+        "respuesta_menciona_valor": true
+      },
+      "seconds": 41.1,
+      "llm_calls": 6,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "Hubo 19 alarmas de severidad alerta en el área Bombeo de agua.",
+      "sql": "SELECT count(*) AS alarmas_alerta\nFROM alarmas a\nJOIN sensores s ON s.id = a.sensor_id\nJOIN equipos e ON e.id = s.equipo_id\nJOIN areas ar ON ar.id = e.area_id\nWHERE a.severidad = 'alerta' AND ar.nombre = 'Bombeo de agua'",
+      "sources": [],
+      "tool_calls": [],
+      "decisions": [],
+      "grounded": true,
+      "error": null
+    }
+  ]
+}
