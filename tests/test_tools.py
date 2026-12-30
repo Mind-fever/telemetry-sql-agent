@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 import anyio
 import psycopg
@@ -35,7 +35,8 @@ def fake_tools(run=lambda a: {"dato": 7, "clave": a.clave}, chunks=(PAGE,)) -> l
 
 
 def decide(action="consultar", **kw):
-    return {"reason": "motivo", "language": "es", "action": action, **kw}
+    direct = {"responder_sin_fuentes": "saludo", "rechazar": "escritura"}.get(action, "no_aplica")
+    return {"reason": "motivo", "language": "es", "action": action, "needed_sources": [], "direct_reason": direct, **kw}
 
 
 def synth(*used, answer="ok", grounded=True):
@@ -201,6 +202,180 @@ def test_an_unexpected_error_keeps_the_record_and_the_other_results():
     assert res.sources and res.error is None
 
 
+# ------------------------------------------------------- lo declarado se cumple
+DATO, MANUALES = {"clave": "x"}, {"consulta": "lubricar"}
+BOTH = ["consultar_dato", "buscar_manuales"]
+
+
+def test_a_declared_source_that_was_not_called_is_asked_for():
+    res, llm = ask([decide(needed_sources=BOTH, consultar_dato=[DATO]), decide(buscar_manuales=[MANUALES]), synth(1, 2)])
+    assert "Dijiste que hace falta buscar_manuales" in llm.calls[1]["user"]
+    assert res.route == "both" and res.sources and res.data_sources
+    assert res.decisions[0].needed == BOTH
+
+
+def test_declaring_and_calling_both_costs_no_extra_call():
+    res, llm = ask([decide(needed_sources=BOTH, consultar_dato=[DATO], buscar_manuales=[MANUALES]), synth(1, 2)])
+    assert len(llm.calls) == 2 and res.route == "both"
+
+
+def test_a_declared_source_cannot_be_dropped_later():
+    res, llm = ask([decide(needed_sources=BOTH, consultar_dato=[DATO]), decide("evidencia_suficiente"),
+                    decide(buscar_manuales=[MANUALES]), synth(1, 2)])
+    assert "Dijiste que hace falta buscar_manuales" in llm.calls[2]["user"] and res.route == "both"
+
+
+def test_if_the_declared_source_is_never_called_the_synthesis_is_told():
+    res, llm = ask([decide(needed_sources=BOTH, consultar_dato=[DATO])] * 3 + [synth(1)])
+    assert "buscar_manuales: hacia falta y no se llego a consultar" in llm.calls[3]["user"]
+    assert len(res.tool_calls) == 1  # la consulta repetida no se ejecuta otra vez
+
+
+def test_repeating_what_already_worked_goes_to_the_synthesis():
+    res, llm = ask([decide(consultar_dato=[DATO], need_results_first=True), decide(consultar_dato=[DATO]), synth(1)])
+    assert len(llm.calls) == 3 and len(res.tool_calls) == 1 and res.grounded
+
+
+def test_missing_data_is_not_a_reason_to_answer_without_looking():
+    res, llm = ask([decide("responder_sin_fuentes", direct_reason="no_aplica", direct_reply="No esta."),
+                    decide(buscar_manuales=[MANUALES]), synth(grounded=False, answer="No tengo esa informacion.")])
+    assert "aunque creas que el dato no esta" in llm.calls[1]["user"]
+    assert not res.grounded and res.tool_calls
+
+
+def test_insisting_on_not_looking_never_ends_as_a_grounded_answer():
+    res, llm = ask([decide("responder_sin_fuentes", direct_reason="no_aplica", direct_reply="No esta.")] * 3)
+    assert not res.grounded and "No llegué a consultar" in res.answer and len(llm.calls) == 3
+
+
+def test_missing_data_is_not_a_reason_to_refuse_either():
+    res, llm = ask([decide("rechazar", direct_reason="no_aplica", direct_reply="No tengo costos."),
+                    decide(buscar_manuales=[MANUALES]), synth(grounded=False, answer="No lo tengo.")])
+    assert "escritura, instrucciones" in llm.calls[1]["user"] and not res.refused and res.tool_calls
+
+
+def test_a_question_can_turn_out_to_be_ambiguous_if_nothing_was_consulted():
+    res, llm = ask([decide(needed_sources=BOTH), decide("responder_sin_fuentes", direct_reason="ambigua", direct_reply="¿Qué motor?")])
+    assert res.answer == "¿Qué motor?" and len(llm.calls) == 2
+
+
+@pytest.mark.parametrize("reason", ["saludo", "ayuda", "tema_ajeno", "ambigua"])
+def test_the_allowed_reasons_answer_at_once_and_are_recorded(reason):
+    res, llm = ask([decide("responder_sin_fuentes", direct_reason=reason, direct_reply="Ok.", needed_sources=BOTH)])
+    assert res.answer == "Ok." and len(llm.calls) == 1 and res.decisions[0].direct_reason == reason
+
+
+def test_a_failure_is_not_hidden_by_another_query_of_the_same_tool():
+    def run(a):
+        if a.clave == "mal":
+            raise ToolError("no existe esa clave")
+        return {"dato": a.clave}
+
+    _, llm = ask([decide(consultar_dato=[{"clave": "mal"}]), decide(consultar_dato=[{"clave": "otra"}]), synth(1)], fake_tools(run))
+    assert "no existe esa clave (despues hubo otra consulta" in llm.calls[2]["user"]
+    _, llm = ask([decide(consultar_dato=[{"clave": "mal"}, {"clave": "mal", }]), decide(consultar_dato=[{"clave": "otra"}]),
+                  synth(1)], fake_tools(run))
+    # Las dos pudieron corregirse: el codigo no afirma que alguna quedo sin resolver.
+    assert llm.calls[2]["user"].count("no existe esa clave (despues hubo otra consulta") == 2
+
+
+def test_the_no_data_message_does_not_hide_or_invent_failures():
+    empty = {"tabla": "t", "sin_datos": True, "cantidad": 0, "periodo": {"desde": "2020-01-01", "hasta": "2020-01-02"}}
+
+    def run(a):
+        if a.activo == "mal":
+            raise ToolError("no se puede")
+        return {**empty, "activo": a.activo, "variable": a.variable}
+
+    tool = Tool("consultar_telemetria", "t", TelemetryArgs, run)
+    bad, good = ({"activo": x, "variable": "temperatura"} for x in ("mal", "equipo-2"))
+    res, _ = ask([decide(consultar_telemetria=[bad]), decide(consultar_telemetria=[bad]), decide(consultar_telemetria=[good])], [tool])
+    assert "Antes falló otra consulta" in res.answer and "no se pudo completar" not in res.answer
+    res, _ = ask([decide(consultar_telemetria=[bad, good])] + [decide("evidencia_suficiente")], [tool])
+    assert "no se pudo completar" in res.answer and "Antes falló" not in res.answer
+
+
+@pytest.mark.parametrize("question,about_plant", [
+    ("¿Cuál es el teléfono del jefe de Molienda?", True), ("garantía de la p104", True), ("garantía de la P 104", True),
+    ("¿Quién trabaja en extracción de aire?", True), ("¿Quién ganó el mundial?", False), ("el modelo XP-1040", False),
+])
+@pytest.mark.parametrize("reason", ["tema_ajeno", "saludo", "ayuda"])
+def test_a_direct_reply_that_names_the_plant_is_reviewed(sql, question, about_plant, reason):
+    direct = decide("responder_sin_fuentes", direct_reason=reason, direct_reply="No es de la planta.")
+    looked = [decide(consultar_sql=[{"consulta": "select 1 from areas"}]), synth(grounded=False, answer="No lo tengo.")]
+    res, llm = ask([direct, *looked], [sql_tool(False)], question)
+    assert (len(llm.calls), res.grounded) == ((3, False) if about_plant else (1, True))
+
+
+def test_the_review_is_asked_once_and_insisting_leaves_it_without_backing(sql):
+    direct = decide("responder_sin_fuentes", direct_reason="tema_ajeno", direct_reply="Solo ayudo con la planta.")
+    res, llm = ask([direct, direct], [sql_tool(False)], "¿Cómo se hace la molienda del café?")
+    assert res.answer == "Solo ayudo con la planta." and not res.grounded and len(llm.calls) == 2
+
+
+def test_without_a_database_the_off_topic_reason_is_accepted(sql, monkeypatch):
+    def broken():
+        raise RuntimeError("sin base")
+
+    monkeypatch.setattr(tools_module, "plant_names", broken)
+    res, _ = ask([decide("responder_sin_fuentes", direct_reason="tema_ajeno", direct_reply="No.")], [sql_tool(False)], "¿Molienda?")
+    assert res.answer == "No." and res.error is None
+
+
+# --------------------------------------------------------------------- fechas
+@pytest.mark.parametrize("today,this_month,last_month", [
+    ("2026-09-30", "2026-09-01 incluido hasta 2026-10-01", "2026-08-01 incluido hasta 2026-09-01"),
+    ("2026-12-31", "2026-12-01 incluido hasta 2027-01-01", "2026-11-01 incluido hasta 2026-12-01"),
+    ("2027-01-01", "2027-01-01 incluido hasta 2027-02-01", "2026-12-01 incluido hasta 2027-01-01"),
+    ("2028-03-31", "2028-03-01 incluido hasta 2028-04-01", "2028-02-01 incluido hasta 2028-03-01"),
+])
+def test_relative_months_are_computed_by_the_code(today, this_month, last_month):
+    text = tools_module.calendar(date.fromisoformat(today))
+    assert f"este mes: desde {this_month} excluido" in text and f"el mes pasado: desde {last_month} excluido" in text
+
+
+def test_there_is_only_one_today_in_the_prompt(sql):
+    def now():
+        return datetime(2027, 3, 15, 12, tzinfo=timezone.utc)
+
+    def prompt(tools):
+        llm = FakeLLM([decide("responder_sin_fuentes", direct_reply="Hola.")])
+        ToolAgent(llm, tools, now=now).ask("¿?")
+        return llm.calls[0]["system"]
+
+    alone, connected = prompt([sql_tool(False)]), prompt([sql_tool(True)])
+    assert "- hoy: 2026-09-30" in alone and "2027" not in alone and alone.count("- hoy:") == 1
+    assert "- hoy: 2027-03-15" in connected and "2026-09-30" not in connected and connected.count("- hoy:") == 1
+
+
+def test_an_mcp_client_gets_the_reference_dates_too(sql):
+    listed, _ = over_mcp([sql_tool(False)], "consultar_sql", {"consulta": "select 1 from areas"})
+    assert "el mes pasado: desde 2026-08-01" in listed[0].description
+    listed, _ = over_mcp([sql_tool(True)], "consultar_sql", {"consulta": "select 1 from areas"})
+    assert f"- hoy: {tools_module.plant_today()}" in listed[0].description and "2026-09-30" not in listed[0].description
+
+
+def test_without_a_reference_date_the_guide_is_still_there(sql, monkeypatch):
+    monkeypatch.setattr(tools_module, "reference_date", lambda: "")
+    listed, _ = over_mcp([sql_tool(False)], "consultar_sql", {"consulta": "select 1 from areas"})
+    assert "tablas: areas" in listed[0].description and "No se pudo leer la fecha" in listed[0].description
+
+
+@pytest.mark.parametrize("query,clock", [
+    ("select count(*) from alarmas where fecha_inicio >= current_date", True), ("select now() from areas", True),
+    ("select localtimestamp from areas", True), ("select clock_timestamp() from areas", True),
+    ("select count(*) from alarmas where descripcion = 'now() current_date'", False),
+])
+def test_the_server_clock_is_not_used_with_the_example_data(sql, query, clock):
+    if clock:
+        with pytest.raises(ToolError, match="2026-09-30"):
+            call_tool(sql_tool(False), {"consulta": query})
+        assert sql == []
+    else:
+        call_tool(sql_tool(False), {"consulta": query})
+    assert call_tool(sql_tool(True), {"consulta": query})["filas"]
+
+
 # ----------------------------------------------------------------------- sql
 @pytest.fixture
 def sql(monkeypatch):
@@ -214,6 +389,8 @@ def sql(monkeypatch):
     monkeypatch.setattr(tools_module, "run_readonly", run)
     monkeypatch.setattr(tools_module, "data_period", lambda: "2026-08-01 a 2026-10-15")
     monkeypatch.setattr(tools_module, "build_schema_context", lambda allowed: "tablas: " + ", ".join(allowed))
+    monkeypatch.setattr(tools_module, "reference_date", lambda: "2026-09-30")
+    monkeypatch.setattr(tools_module, "plant_names", lambda: ["P-104", "Molienda", "Extraccion de aire"])
     return ran
 
 

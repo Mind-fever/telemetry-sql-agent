@@ -7,21 +7,25 @@ parametros como modelo de pydantic y una funcion que devuelve un diccionario que
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import re
+import unicodedata
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
 import psycopg
+import sqlglot
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from sqlglot import exp
 
 from .config import ALLOWED_TABLES, TIMEZONE, get_settings
 from .db import run_readonly
 from .embeddings import Embedder
 from .prompts import SQL_RULES
 from .retriever import retrieve
-from .schema_context import build_schema_context, data_period
+from .schema_context import build_schema_context, data_period, plant_names, reference_date
 from .sql_guard import validate_sql
 
 MAX_PERIOD = timedelta(days=31)
@@ -43,6 +47,39 @@ class Tool:
     run: Callable[[Any], dict[str, Any]]
     # Lo que hay que saber para completar los parametros y se lee de la base: tablas, equipos.
     guide: Callable[[], str] = lambda: ""
+    # Que dia es "hoy" para estos datos: plant_today, o la fecha de referencia si no se actualizan.
+    today: Callable[[], date] | None = None
+    # Nombres propios de estos datos: codigos de equipos, areas.
+    names: Callable[[], list[str]] = lambda: []
+
+
+def mentions_data(question: str, tools: Sequence[Tool]) -> bool:
+    """True si la pregunta nombra algo que existe en los datos de alguna herramienta. "p104" vale por "P-104"."""
+    def fold(text: str) -> str:
+        return "".join(c for c in unicodedata.normalize("NFD", text.lower()) if unicodedata.category(c) != "Mn")
+
+    names: list[str] = []
+    for tool in tools:
+        try:
+            names += tool.names()
+        except Exception:  # noqa: BLE001  sin base no se puede comprobar: vale lo que dijo el modelo
+            continue
+    text = fold(question)
+    return any(re.search(rf"(?<!\w){'[- ]?'.join(map(re.escape, re.split('[- ]', fold(n))))}(?!\w)", text) for n in names if n)
+
+
+def calendar(today: date) -> str:
+    """Las fechas relativas ya resueltas, para que el modelo no tenga que calcularlas."""
+    month = today.replace(day=1)
+    before = (month - timedelta(days=1)).replace(day=1)
+    after = (month + timedelta(days=31)).replace(day=1)
+    return (f"- hoy: {today}\n- ayer: {today - timedelta(days=1)}\n"
+            f"- este mes: desde {month} incluido hasta {after} excluido\n"
+            f"- el mes pasado: desde {before} incluido hasta {month} excluido")
+
+
+def plant_today() -> date:
+    return datetime.now(ZoneInfo(TIMEZONE)).date()
 
 
 def describe_guide(tool: Tool) -> str:
@@ -51,6 +88,14 @@ def describe_guide(tool: Tool) -> str:
         return tool.guide()
     except Exception:  # noqa: BLE001
         return f"(No se pudo leer la descripcion de los datos de {tool.name}.)"
+
+
+def describe_dates(tool: Tool) -> str:
+    """Las fechas de los datos de la herramienta. Aparte de la guia: si una falla, la otra sirve igual."""
+    try:
+        return calendar(tool.today()) if tool.today else ""
+    except Exception:  # noqa: BLE001
+        return f"(No se pudo leer la fecha de los datos de {tool.name}.)"
 
 
 def call_tool(tool: Tool, raw_args: dict[str, Any]) -> dict[str, Any]:
@@ -173,6 +218,16 @@ def telemetry_guide() -> str:
 
 
 # ------------------------------------------------------------------------ sql
+_CLOCK = tuple(getattr(exp, n) for n in ("CurrentDate", "CurrentTime", "CurrentTimestamp", "Localtime", "Localtimestamp")
+               if hasattr(exp, n))
+_CLOCK_NAMES = {"now", "clock_timestamp", "statement_timestamp", "transaction_timestamp", "timeofday"}
+
+
+def uses_server_clock(query: str) -> bool:
+    tree = sqlglot.parse_one(query, read="postgres")
+    return any(isinstance(n, _CLOCK) or (isinstance(n, exp.Anonymous) and n.name.lower() in _CLOCK_NAMES) for n in tree.walk())
+
+
 class SqlArgs(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -188,13 +243,15 @@ def sql_tool(telemetry: bool) -> Tool:
         checked = validate_sql(args.consulta, allowed)
         if not checked.ok:
             raise ToolError(checked.reason, write_attempt=checked.kind == "not_read_only")
+        if not telemetry and uses_server_clock(checked.sql):
+            raise ToolError(f"No uses la fecha del servidor: para estos datos hoy es {reference_date()}. Escribi la fecha.")
         found = run_readonly(checked.sql)
         out = {"consulta": checked.sql, "columnas": found.columns, "filas": found.rows, "recortado": found.truncated}
         return out if telemetry else {"periodo_con_datos": data_period(), **out}
 
     def guide() -> str:
         note = ("Las mediciones no estan en estas tablas: usa consultar_telemetria." if telemetry else
-                "Para estas tablas, hoy es la fecha de referencia que se indica arriba, no la fecha actual.")
+                "Para estas tablas, hoy es la fecha de referencia, no la del reloj: los datos no se actualizan.")
         # El ultimo ejemplo de las reglas usa lecturas.
         rules = SQL_RULES.split("Pregunta: como evoluciono")[0].rstrip() if telemetry else SQL_RULES
         return f"Tablas para consultar_sql:\n{build_schema_context(allowed)}\n{note}\n\nReglas para consultar_sql:\n{rules}"
@@ -204,6 +261,8 @@ def sql_tool(telemetry: bool) -> Tool:
         "Consulta de solo lectura sobre los datos registrados de la planta: areas, tecnicos, equipos, sensores, "
         + ("" if telemetry else "lecturas, ") + "alarmas y ordenes de mantenimiento. Sirve para contar, listar, sumar o comparar.",
         SqlArgs, query, guide,
+        today=plant_today if telemetry else lambda: date.fromisoformat(reference_date()),
+        names=lambda: plant_names(),
     )
 
 
@@ -240,6 +299,6 @@ def build_tools(
             "consultar_telemetria",
             "Mediciones de un equipo guardadas por el middleware: cantidad, minimo, maximo, promedio y las ultimas "
             "mediciones de una variable en un periodo, con su unidad y su hora original. Si no hay datos lo informa.",
-            TelemetryArgs, query_telemetry, telemetry_guide,
+            TelemetryArgs, query_telemetry, telemetry_guide, today=plant_today, names=lambda: [r["activo"] for r in telemetry_catalog()],
         ))
     return tools

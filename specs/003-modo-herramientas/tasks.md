@@ -19,3 +19,17 @@
 - [x] T012 Comparación de los dos modos.
 - [x] T013 README, `.env.example` y contrato de la respuesta.
 - [x] T014 Revisión y correcciones de la parte B.
+
+## Parte C. Arreglos después de la primera comparación (30/12/2026)
+
+- [x] T015 Casos nuevos antes del código: `eval/nuevos_003.jsonl` y `eval/nuevos_003b.jsonl`. `golden.jsonl` no cambió.
+- [x] T016 `eval/comparar.py`: pausas, tope de pedidos, reanudación y huella del código.
+- [x] T017 Medición previa a los arreglos.
+- [x] T018 Fuentes declaradas y controladas (FR-011).
+- [x] T019 Motivo cerrado para no consultar o rechazar (FR-012).
+- [x] T020 Un solo "hoy", también por MCP, y sin el reloj del servidor (FR-013).
+- [x] T021 La respuesta nombra el período (FR-014).
+- [x] T022 Fallas sin ocultar ni inventar (FR-015).
+- [x] T023 Falta de datos marcada, también en respuestas parciales (FR-016).
+- [x] T024 Revisión independiente y correcciones.
+- [ ] T025 Comparación completa de los dos modos con el código final.

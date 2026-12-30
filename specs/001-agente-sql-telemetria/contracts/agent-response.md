@@ -29,7 +29,7 @@ Campos del modo con herramientas (003). En el modo actual son listas vacías.
 
 | Campo | Tipo | Descripción |
 |---|---|---|
-| decisions | lista | cada decisión: `round`, `action`, `reason`, `tools` (las ejecutadas) y `calls` (todo lo que indicó el modelo, con parámetros); también cuando no se eligió ninguna |
+| decisions | lista | cada decisión: `round`, `action`, `reason`, `needed` (las que dijo necesitar), `direct_reason` (por qué no hacía falta consultar), `tools` (las ejecutadas) y `calls` (todo lo que indicó el modelo, con parámetros); también cuando no se eligió ninguna |
 | tool_calls | lista | cada llamada: `round`, `tool`, `args`, `ok`, `error`, `result` y `called_at` |
 | data_sources | lista | consultas a la base citadas en la respuesta: `tool`, `args`, `detail` y `called_at` |
 | auto_cited | booleano | el modelo no indicó qué evidencia usó y se citó toda la que tuvo a la vista |

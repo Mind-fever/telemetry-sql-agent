@@ -103,6 +103,14 @@ def data_period() -> str:
     return f"{lo.date().isoformat()} a {hi.date().isoformat()}" if lo and hi else ""
 
 
+def plant_names() -> list[str]:
+    """Codigos de los equipos y nombres de las areas: si una pregunta los nombra, es sobre la planta."""
+    with connect_readonly() as conn:
+        rows = conn.execute("select codigo from equipos union all select nombre from areas").fetchall()
+        conn.rollback()
+    return [r[0] for r in rows]
+
+
 def reference_date() -> str:
     """Fecha de referencia de los datos (la ultima lectura), en formato ISO."""
     with connect_readonly() as conn:

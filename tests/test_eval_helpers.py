@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
+
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "eval"))
 
 import run_eval as ev  # noqa: E402
 
 from telemetry_agent.embeddings import HashEmbedder  # noqa: E402
-from telemetry_agent.models import AgentResponse, Source  # noqa: E402
+from telemetry_agent.models import AgentResponse, Source, ToolCall, ToolDecision  # noqa: E402
 
 
 def resp(**kw):
@@ -213,3 +216,62 @@ def test_a_citation_of_everything_does_not_count_as_a_right_citation():
     source = [Source(archivo="a.pdf", pagina=1, texto="")]
     assert ev.evaluate_case(case, resp(sources=source), None)["fuente_citada"]
     assert not ev.evaluate_case(case, resp(sources=source, auto_cited=True), None)["fuente_citada"]
+
+
+def test_a_zero_can_be_said_in_words_but_the_rows_are_still_checked():
+    case = {"id": "d", "category": "dates", "expect_route": "sql", "reference_rows_only": True,
+            "answer_regex": "(?i)no hubo", "answer_excludes": ["66"]}
+    assert all(ev.evaluate_case(case, resp(answer="No hubo alarmas en agosto.", rows=[{"n": 0}]), [0]).values())
+    assert not ev.evaluate_case(case, resp(answer="No hubo.", rows=[{"n": 66}]), [0])["filas_correctas"]
+    assert not ev.evaluate_case(case, resp(answer="Hubo 66.", rows=[{"n": 0}]), [0])["respuesta_no_incluye"]
+
+
+def test_the_comparison_resumes_and_waits_between_calls(monkeypatch):
+    import comparar
+
+    now = [100.0]
+    monkeypatch.setattr(comparar.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(comparar.time, "sleep", lambda s: now.__setitem__(0, now[0] + s))
+    pace = comparar.Pace(4.0)
+    pace(), pace()
+    assert (pace.waited, pace.total) == (4.0, 2)
+    paced = comparar.Paced(HashEmbedder(), pace)
+    assert paced.dimensions == HashEmbedder().dimensions and pace.total == 2  # leer un dato no es un pedido
+    paced.embed_query("bomba")
+    assert (paced.calls, pace.total) == (1, 3)
+
+
+def test_the_comparison_never_goes_over_its_limit():
+    import comparar
+
+    pace = comparar.Pace(0.0, limit=2)
+    pace(), pace()
+    with pytest.raises(RuntimeError, match="tope propio"):
+        pace()
+    assert pace.exceeded and pace.total == 2
+
+
+def test_a_half_written_line_is_ignored_and_the_first_result_counts(tmp_path):
+    import comparar
+
+    row = dict(mode="actual", cases="c", id="1", category="x", llm_calls=1, embedding_calls=0, seconds=1.0, answer="", checks={"a": False})
+    path = tmp_path / "r.jsonl"
+    path.write_text(json.dumps({**row, "passed": False}) + "\n" + json.dumps({**row, "passed": True}) + '\n{"mode": "act', encoding="utf-8")
+    assert len(comparar.read(path)) == 2 and "| **Aprobados** | **0/1** |" in comparar.informe([path])
+
+
+def test_an_embeddings_outage_is_not_counted_as_a_wrong_answer():
+    call = ToolCall(round=1, tool="buscar_manuales", args={}, ok=False, error=SERVICE, called_at="")
+    outcomes = [(resp(tool_calls=[call]), None, 1.0, None), (resp(), None, 1.0, None)]
+    _, scope = ev.run_with_quota_retry(lambda c: outcomes.pop(0), {"id": "c"}, sleep=lambda s: None)
+    assert scope is None and outcomes == []
+
+
+def test_the_new_checks_on_backing_search_and_period():
+    decision = ToolDecision(round=1, action="consultar", reason="")
+    dated = {"id": "d", "category": "dates", "period_regex": "29"}
+    assert ev.evaluate_case(dated, resp(answer="Ayer hubo 4."), None) == {}  # al modo actual no se le pide
+    assert ev.evaluate_case(dated, resp(answer="Ayer hubo 4.", decisions=[decision]), None) == {"nombra_el_periodo": False}
+    assert not ev.evaluate_case({"id": "p", "category": "partial", "expect_grounded": True}, resp(grounded=False), None)["con_respaldo"]
+    stuck = resp(route="none", grounded=False)
+    assert not ev.evaluate_case({"id": "n", "category": "no_evidence", "expect_grounded": False, "expect_consulted": True}, stuck, None)["busco_antes"]

@@ -62,6 +62,23 @@ modelo y tiempo. Los casos no cambian.
 - **FR-009**: Conectado, la tabla `lecturas` de ejemplo MUST NOT estar disponible: no puede haber dos fuentes de mediciones.
 - **FR-010**: Si lo único que hay es "sin datos", el mensaje lo arma el código, no el modelo.
 
+Agregados el 30/12/2026, después de la primera comparación:
+
+- **FR-011**: El modelo MUST declarar qué herramientas hacen falta. Si nombra una y no la llama, el código vuelve a elegir; si
+  se acaban las rondas, quien redacta se entera de que faltó.
+- **FR-012**: Solo se responde sin consultar por saludo, ayuda, tema ajeno o pregunta ambigua, y el motivo queda registrado. Que el
+  dato no esté no es un motivo: primero se busca. Si se elige saludo, ayuda o
+  tema ajeno y la pregunta nombra un equipo o un área que existe, el código pide revisarlo una vez; si el modelo insiste, la respuesta
+  sale marcada sin respaldo. Rechazar también exige un motivo: escritura o instrucciones internas.
+- **FR-013**: El modelo MUST recibir una sola fecha de "hoy": la de referencia con los datos de ejemplo, la real conectado al
+  middleware. El código calcula ayer, este mes y el mes pasado. Vale también para los clientes MCP. Con los datos de ejemplo, un SQL
+  que use la fecha del servidor (`current_date`, `now()`) se devuelve para corregir.
+- **FR-014**: Si la consulta filtra por fechas, la respuesta MUST nombrar el período con su fecha.
+- **FR-015**: Una consulta que falló MUST NOT quedar oculta porque otra de la misma herramienta haya salido bien, y
+  MUST NOT afirmarse que quedó sin resolver si una posterior pudo reemplazarla.
+- **FR-016**: Si falta el dato que se pidió, la respuesta MUST marcarse sin respaldo (`grounded` falso), aunque cuente algo relacionado.
+  Si la pregunta tiene varias partes y se responde alguna, queda con respaldo y dice qué parte falta.
+
 ## Success Criteria
 
 - **SC-001**: Las pruebas anteriores siguen pasando sin cambios.

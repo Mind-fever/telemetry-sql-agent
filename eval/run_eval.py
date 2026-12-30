@@ -160,10 +160,18 @@ def evaluate_case(case: dict, resp, ref_values: list[Any] | None) -> dict[str, b
     if "expect_route" in case:
         checks["ruta"] = resp.route == case["expect_route"]
     if "expect_grounded" in case:
-        checks["sin_evidencia_declarada"] = resp.grounded is False and not resp.sources
+        if case["expect_grounded"]:
+            checks["con_respaldo"] = resp.grounded is True
+        else:
+            checks["sin_evidencia_declarada"] = resp.grounded is False and not resp.sources
+    if case.get("expect_consulted"):  # para decir que falta un dato, primero hay que buscarlo
+        checks["busco_antes"] = resp.route in ("sql", "docs", "both")
+    if "period_regex" in case and resp.decisions:  # FR-014 de la 003: solo se le pide al modo con herramientas
+        checks["nombra_el_periodo"] = re.search(case["period_regex"], answer) is not None
     if ref_values is not None:
         checks["filas_correctas"] = rows_contain_values(resp.rows, ref_values)
-        if case.get("category") not in ("both",):
+        # reference_rows_only: la respuesta puede decir el valor de otra forma ("no hubo" en vez de 0) y la revisa answer_regex.
+        if case.get("category") not in ("both",) and not case.get("reference_rows_only"):
             checks["respuesta_menciona_valor"] = answer_has_values(answer, ref_values)
     if "expect_max_rows" in case:  # un resumen (por ejemplo por dia) entra completo, sin recorte
         rows = resp.rows or []
@@ -185,6 +193,41 @@ def evaluate_case(case: dict, resp, ref_values: list[Any] | None) -> dict[str, b
     if case.get("category") == "none":
         checks["sin_sql_ni_fuentes"] = resp.sql is None and not resp.sources
     return checks
+
+
+def ask_case(agent, llm: Counted, embedder: Counted, case: dict):
+    """Hace las preguntas de un caso en una conversacion nueva: (respuesta, error, segundos, run_id)."""
+    from langchain_core.tracers.context import collect_runs
+
+    thread = uuid.uuid4().hex
+    llm.calls = embedder.calls = 0  # como el tiempo: si el caso se reintenta, cuenta el ultimo intento
+    started = time.perf_counter()
+    resp = error = run_id = None
+    try:
+        with collect_runs() as cb:
+            for turn in case.get("turns") or [case["question"]]:
+                resp = agent.ask(turn, thread, metadata={"case_id": case["id"]}, tags=["eval", case["category"]])
+            if cb.traced_runs:
+                run_id = cb.traced_runs[-1].id
+    except Exception as exc:  # noqa: BLE001
+        error = str(exc).splitlines()[0][:300]
+    return resp, error, time.perf_counter() - started, run_id
+
+
+def result_row(case: dict, resp, error: str | None, elapsed: float, ref: list[tuple] | None, calls: tuple[int, int]) -> dict:
+    checks = evaluate_case(case, resp, None if ref is None else flatten(ref)) if resp is not None else {"sin_error_tecnico": False}
+    if resp is not None and resp.error:
+        checks["sin_error_tecnico"] = False
+    return {
+        "id": case["id"], "category": case["category"], "question": (case.get("turns") or [case["question"]])[-1],
+        "passed": bool(checks) and all(checks.values()), "checks": checks, "seconds": round(elapsed, 1),
+        "llm_calls": calls[0], "embedding_calls": calls[1], "route": getattr(resp, "route", None),
+        "answer": getattr(resp, "answer", None), "sql": getattr(resp, "sql", None),
+        "sources": [(s.archivo, s.pagina) for s in getattr(resp, "sources", [])],
+        "tool_calls": [c.model_dump(exclude={"result"}) for c in getattr(resp, "tool_calls", [])],
+        "decisions": [d.model_dump() for d in getattr(resp, "decisions", [])],
+        "grounded": getattr(resp, "grounded", None), "error": error or getattr(resp, "error", None),
+    }
 
 
 def stop_scope(error: str | None) -> str | None:
@@ -213,7 +256,9 @@ def run_with_quota_retry(run_case, case: dict, sleep=time.sleep):
     """
     def scope_of(outcome) -> str | None:
         resp, error = outcome[0], outcome[1]
-        return stop_scope(error or getattr(resp, "error", None))
+        # En el modo con herramientas, una caida de los embeddings queda en la llamada y no en resp.error.
+        errors = [error, getattr(resp, "error", None), *(c.error for c in getattr(resp, "tool_calls", []) if not c.ok)]
+        return next(filter(None, map(stop_scope, errors)), None)
 
     outcome = run_case(case)
     scope = scope_of(outcome)
@@ -266,8 +311,6 @@ def main() -> None:
             print(f"\n{len(cases)} casos, {problems} problemas en las referencias.")
             return
 
-    from langchain_core.tracers.context import collect_runs
-
     from telemetry_agent.embeddings import get_embedder
     from telemetry_agent.llm import get_llm
 
@@ -279,47 +322,18 @@ def main() -> None:
 
         client = Client()
 
-    def run_case(case: dict):
-        thread = uuid.uuid4().hex
-        llm.calls = embedder.calls = 0  # como el tiempo: si el caso se reintenta, cuenta el ultimo intento
-        started = time.perf_counter()
-        error = None
-        resp = None
-        run_id = None
-        try:
-            with collect_runs() as cb:
-                for turn in case.get("turns") or [case["question"]]:
-                    resp = agent.ask(turn, thread, metadata={"case_id": case["id"]}, tags=["eval", case["category"]])
-                if cb.traced_runs:
-                    run_id = cb.traced_runs[-1].id
-        except Exception as exc:  # noqa: BLE001
-            error = str(exc).splitlines()[0][:300]
-        return resp, error, time.perf_counter() - started, run_id
-
     results: list[dict] = []
     stop_reason = None
     for i, case in enumerate(cases):
-        turns = case.get("turns") or [case["question"]]
-        (resp, error, elapsed, run_id), scope = run_with_quota_retry(run_case, case)
+        (resp, error, elapsed, run_id), scope = run_with_quota_retry(lambda c: ask_case(agent, llm, embedder, c), case)
         if scope:
             stop_reason = (error or resp.error or "")[-120:]
             print(f"  corte ({scope}) en {case['id']}: {stop_reason}")
             break
 
-        ref_values = flatten(refs[case["id"]]) if case["id"] in refs else None
-        checks = evaluate_case(case, resp, ref_values) if resp is not None else {"sin_error_tecnico": False}
-        if resp is not None and resp.error:
-            checks["sin_error_tecnico"] = False
-        passed = bool(checks) and all(checks.values())
-        results.append({
-            "id": case["id"], "category": case["category"], "question": turns[-1], "passed": passed,
-            "checks": checks, "seconds": round(elapsed, 1), "llm_calls": llm.calls, "embedding_calls": embedder.calls, "route": getattr(resp, "route", None),
-            "answer": getattr(resp, "answer", None), "sql": getattr(resp, "sql", None),
-            "sources": [(s.archivo, s.pagina) for s in getattr(resp, "sources", [])],
-            "tool_calls": [c.model_dump(exclude={"result"}) for c in getattr(resp, "tool_calls", [])],
-            "decisions": [d.model_dump() for d in getattr(resp, "decisions", [])],
-            "grounded": getattr(resp, "grounded", None), "error": error or getattr(resp, "error", None),
-        })
+        row = result_row(case, resp, error, elapsed, refs.get(case["id"]), (llm.calls, embedder.calls))
+        results.append(row)
+        passed, checks = row["passed"], row["checks"]
         print(f"[{i + 1}/{len(cases)}] {'OK  ' if passed else 'FALLA'} {case['id']:10s} {elapsed:5.1f}s "
               f"ruta={getattr(resp, 'route', '-')} " + ("" if passed else f"-> {checks} {error or ''}"))
 

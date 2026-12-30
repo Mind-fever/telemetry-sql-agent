@@ -20,10 +20,26 @@ Pruebas con pytest, `FakeLLM` y `HashEmbedder`.
   así el proveedor sigue aislado y `FakeLLM` sirve igual.
 - **D2. Elegir y redactar son nodos distintos.** Cuesta una llamada más que un bucle único, pero la decisión se
   puede probar y mostrar sola (principio III).
-- **D3. Se vuelve a elegir solo si algo falló o si el modelo avisó que necesita ver el resultado.** Así una
+- **D3. Se vuelve a elegir solo si algo falló o si el modelo avisó que necesita ver el resultado,
+  o si falta una fuente que declaró (D6).** Así una
   pregunta común usa dos llamadas de chat.
 - **D4. El servidor MCP no tiene lógica.** Valida con el mismo modelo de pydantic y llama a la misma función.
 - **D5. `hora_ns` va como texto.** Un cliente en JavaScript redondea los enteros de 19 cifras.
+- **D6. Lo que el modelo declara se controla por código** (`needed_sources`). Declarar y no llamar era la causa de `both-01` y
+  `both-03`. Si cumple, no cuesta nada; si no, una o dos llamadas más, hasta el máximo de rondas. No detecta una fuente que el
+  modelo no declaró.
+- **D7. El motivo para no consultar es una lista cerrada** (`direct_reason`), también para rechazar: el modelo llegó a usar
+  "rechazar" para no buscar un costo. Si dice saludo, ayuda o tema ajeno y la pregunta nombra un equipo o un área de la base, se le
+  pide revisarlo una vez. Si insiste se acepta, sin respaldo, porque hay áreas con nombres comunes ("Filtros").
+  Límites: una pregunta que no nombra nada ("¿cuánto sale un rodamiento?") o que se apoya en el historial ("¿y su teléfono?")
+  depende del modelo.
+- **D8. Un solo "hoy" por prompt.** Antes iban la fecha real y la de referencia. Las fechas viven en la herramienta (`Tool.today`), así
+  el grafo y MCP reciben las mismas. En MCP son las del momento en que el cliente lista las herramientas.
+- **D9. Ante la duda, la falla se informa.** El código no puede saber si una consulta posterior reemplaza a la que falló, así que
+  se lo dice a quien redacta en vez de callarlo o de afirmar que quedó sin resolver.
+- **D10. Lo que ya salió bien no se ejecuta de nuevo** si el modelo repite la misma llamada en otra ronda.
+- **D11. `agent_ro` sigue pudiendo leer `doc_chunks`.** Se acepta: el buscador de manuales usa ese rol, y son los mismos textos que
+  el agente ya muestra. Si se cargaran documentos reservados, haría falta un rol aparte.
 
 ## Constitution Check
 

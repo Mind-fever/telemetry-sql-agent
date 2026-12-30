@@ -14,14 +14,20 @@ from mcp import types
 from mcp.server.lowlevel import Server
 from mcp.server.stdio import stdio_server
 
-from .tools import Tool, ToolError, build_tools, call_tool, describe_guide
+from .tools import Tool, ToolError, build_tools, call_tool, describe_dates, describe_guide
+
+
+def describe(tool: Tool) -> str:
+    """Un cliente MCP no recibe el prompt del grafo: las fechas van en la descripcion. Son las del momento de listar."""
+    dates = describe_dates(tool)
+    return "\n\n".join(filter(None, (tool.description, describe_guide(tool), dates and f"Fechas al listar las herramientas:\n{dates}")))
 
 
 def build_server(tools: Sequence[Tool]) -> Server:
     by_name = {t.name: t for t in tools}
 
     async def on_list_tools(ctx, params) -> types.ListToolsResult:
-        texts = await anyio.to_thread.run_sync(lambda: [f"{t.description}\n\n{describe_guide(t)}".strip() for t in tools])
+        texts = await anyio.to_thread.run_sync(lambda: [describe(t) for t in tools])
         return types.ListToolsResult(tools=[
             types.Tool(name=t.name, description=text, input_schema=t.args.model_json_schema(),
                        annotations=types.ToolAnnotations(read_only_hint=True))

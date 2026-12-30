@@ -69,6 +69,8 @@ class ToolDecision(BaseModel):
     round: int
     action: str
     reason: str
+    needed: list[str] = Field(default_factory=list)  # las que el modelo dijo que hacen falta
+    direct_reason: str | None = None  # por que se podia responder sin consultar
     tools: list[str] = Field(default_factory=list)  # las que se van a ejecutar
     calls: list[dict[str, Any]] = Field(default_factory=list)  # todo lo que indico el modelo, con sus parametros
 
