@@ -1,0 +1,84 @@
+# Pruebas en cada pull request y en cada cambio de master. No usa Gemini: el modelo y los embeddings son simulados.
+# La app se publica sola desde master (Streamlit Community Cloud): por eso master tiene que exigir el trabajo "pruebas".
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      db:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: telemetria
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d telemetria" --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      # Claves de una base que solo existe durante esta corrida.
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/telemetria
+      DATABASE_URL_RO: postgresql://agent_ro:solo_para_ci@localhost:5432/telemetria
+      LANGSMITH_TRACING: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Cargar la base de prueba
+        run: |
+          python scripts/setup_db.py
+          python scripts/seed.py
+          python scripts/ingest_docs.py --fake
+      - name: Pruebas
+        run: python -m pytest -q
+        env:
+          EXIGIR_BASE: "true" # sin base, las pruebas que la usan fallan en lugar de saltearse
+
+  dependencias:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Fallas de seguridad conocidas
+        run: |
+          pip install pip-audit
+          pip-audit -r requirements.txt
+
+  app-publicada:
+    if: github.event_name == 'push'
+    needs: pruebas
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Comprueba que la app siga en pie despues de publicar. No prueba una pregunta: gastaria cupo de Gemini.
+      - name: La app responde
+        run: |
+          sleep 120
+          for i in $(seq 1 12); do
+            out=$(curl -sL -m 20 -c /tmp/c "https://telemetry-sql-agent.streamlit.app/~/+/_stcore/health" || true)
+            [ "$out" = "ok" ] && exit 0
+            sleep 20
+          done
+          echo "La app no respondio" && exit 1

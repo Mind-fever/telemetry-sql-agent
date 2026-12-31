@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -29,4 +30,6 @@ def db_available() -> bool:
             conn.execute("select count(*) from equipos").fetchone()
         return True
     except Exception:
+        if os.getenv("EXIGIR_BASE") == "true":  # en CI, saltearlas daria un aprobado falso
+            raise
         return False
