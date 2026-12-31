@@ -1,5 +1,40 @@
 # Comparación de los dos modos
 
+## Resultado final, 31/12/2026
+
+**Con los arreglos, los dos modos quedan parejos: 65 de 66 cada uno.** El modo con herramientas ya no falla al combinar la base con
+los manuales y usa menos llamadas. El modo actual sigue por defecto.
+
+| | Actual | Con herramientas |
+|---|---|---|
+| `golden.jsonl`, 43 casos | 42 | 43 |
+| `nuevos_003.jsonl`, 16 casos | 16 | 15 |
+| `nuevos_003b.jsonl`, 7 casos | 7 | 7 |
+| **Total** | **65/66** | **65/66** |
+| Base y manuales, en los tres archivos | 7/7 | 7/7 |
+| Llamadas de chat / de embeddings | 166 / 16 | 124 / 16 |
+| Segundos por caso en `golden.jsonl`, mediana | 2,9 | 3,3 |
+
+Los casos que fallan:
+
+| Caso | Modo | Qué pasó |
+|---|---|---|
+| `edge-05` | actual | "El mes pasado": filtra septiembre en vez de agosto y contesta 104 sin nombrar el mes. **Da un número equivocado sin aviso.** En el modo con herramientas se corrigió (FR-013 y FR-014); el actual no se tocó |
+| `n-noev-02` | herramientas | Dice que no tiene el costo, pero marca la respuesta con respaldo. No inventa. Límite conocido (D12 en `plan.md`) |
+
+Cómo leerlo:
+
+- **Una corrida por modo.** Una diferencia de un caso no dice cuál es mejor.
+- **`golden.jsonl` ya no es una prueba a ciegas para el modo con herramientas:** los arreglos salieron de sus fallas del 28/12. Los casos nuevos
+  se escribieron antes de corregir, pero también se vieron durante el trabajo. `eval/reservado.jsonl` no se corrió.
+- **Condiciones:** `gemini-3.5-flash-lite`, base local, sin telemetría conectada. Código con huella `c029f13815`. De los 66 casos del modo con herramientas,
+  32 se midieron el 30/12 y 34 el 31/12, con el mismo código; los del actual, el 31/12. Los datos quedaron sin cambios.
+- LangSmith estuvo encendido el 30/12 y apagado el 31/12.
+
+Detalle por caso: `comparacion-2/final.jsonl`. Las tablas se rehacen con `python eval/comparar.py informe specs/003-modo-herramientas/comparacion-2/final.jsonl`.
+
+## Primera medición, 28/12/2026, antes de los arreglos
+
 **El modo con herramientas acierta menos: 38 de 43, contra 42 de 43 del modo actual.** Usa menos llamadas, pero
 falla en lo que más importa: combinar la base con los manuales. El modo actual sigue por defecto y no conviene cambiarlo.
 

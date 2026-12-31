@@ -51,7 +51,7 @@ local con Docker sigue funcionando igual.
 Última corrida, 15 de octubre de 2026, con `gemini-3.5-flash-lite`: 43 de 43 casos aprobados con
 `eval/run_eval.py`. El experimento de LangSmith del mismo día dio 42 de 43: una pregunta sin respaldo se
 respondió bien, pero sin buscar en las fuentes. El detalle está en `eval/results/latest.md`.
-Las pruebas automáticas son 105 y pasan todas.
+Las pruebas automáticas eran 105 en esa fecha. Hoy son 210 y pasan todas.
 
 Además hay un conjunto reservado de 8 casos (`eval/reservado.jsonl`) que no se usó para ajustar los prompts.
 Se corrió una sola vez, el 14 de octubre de 2026, y dio 8 de 8 (`eval/results/latest-reservado.md`).
@@ -186,8 +186,8 @@ estándar y no usa el modelo de chat. Por ejemplo, para Claude Code, desde la ca
 claude mcp add telemetria -e PYTHONPATH=src -- .venv/Scripts/python -m telemetry_agent.mcp_server
 ```
 
-En la comparación con los mismos 43 casos, este modo aprobó 38 y el actual 42: falla sobre todo al combinar la base con
-los manuales. La especificación, el plan y la comparación de los dos modos están en `specs/003-modo-herramientas/`.
+En la comparación del 31 de diciembre de 2026, con 66 casos y una corrida por modo, los dos aprobaron 65. En los 43 casos
+principales, este modo aprobó 43 y el actual 42. Antes de los arreglos, que salieron de esas fallas, eran 38 y 42. La especificación, el plan y la comparación de los dos modos están en `specs/003-modo-herramientas/`.
 
 ## Evaluación
 

@@ -32,4 +32,4 @@
 - [x] T022 Fallas sin ocultar ni inventar (FR-015).
 - [x] T023 Falta de datos marcada, también en respuestas parciales (FR-016).
 - [x] T024 Revisión independiente y correcciones.
-- [ ] T025 Comparación completa de los dos modos con el código final.
+- [x] T025 Comparación completa de los dos modos con el código final: 65 de 66 cada uno.

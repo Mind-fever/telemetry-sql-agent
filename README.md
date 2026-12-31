@@ -33,7 +33,8 @@ Each route uses only the steps it needs. `none` and `refuse` answer directly, wi
 
 An experimental second mode (`MODO_AGENTE=herramientas`, off by default) lets the model choose among tools in its own
 graph step. The same tools are also available to other clients through an MCP server
-(`python -m telemetry_agent.mcp_server`). See `specs/003-modo-herramientas/`.
+(`python -m telemetry_agent.mcp_server`). In the December 31 comparison, 66 cases and one run per mode, both modes passed 65.
+See `specs/003-modo-herramientas/`.
 
 ## Key design decisions
 
@@ -55,11 +56,11 @@ graph step. The same tools are also available to other clients through an MCP se
 | Main set, local evaluator | 43 of 43 |
 | Main set, LangSmith experiment on the same day | 42 of 43 |
 | Held-out set, never used to tune the prompts, run once | 8 of 8 |
-| Automated tests | 105 passing |
+| Automated tests | 210 passing |
 
 The case that failed in LangSmith was a question with no supporting evidence: the answer was correct, but the agent did not search the sources first.
 
-Results from October 14 and 15, 2026, with `gemini-3.5-flash-lite`. Details in [`eval/results/`](eval/results/). The main set covers data, document and combined questions, write requests that must be refused, unsupported questions, edge cases and a follow-up.
+Evaluation results from October 14 and 15, 2026, with `gemini-3.5-flash-lite`; the test count is from December 31. Details in [`eval/results/`](eval/results/). The main set covers data, document and combined questions, write requests that must be refused, unsupported questions, edge cases and a follow-up.
 
 ## Stack
 

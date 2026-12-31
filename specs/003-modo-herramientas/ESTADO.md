@@ -1,6 +1,6 @@
 # Estado de la etapa 1
 
-Para seguir en otro chat. Actualizado el 30/12/2026. La unión con la tesis no se empieza hasta cerrar esta etapa.
+Para seguir en otro chat. Actualizado el 31/12/2026. La unión con la tesis no se empieza hasta cerrar esta etapa.
 
 ## Hecho
 
@@ -17,21 +17,28 @@ Para seguir en otro chat. Actualizado el 30/12/2026. La unión con la tesis no s
 | `antes.jsonl` | Casos nuevos, modo con herramientas sin arreglos |
 | `despues.jsonl` | 59 casos, los dos modos, con los arreglos **anteriores a la revisión** |
 | `antes_b.jsonl` | 7 casos distintos, los dos modos, también antes de la revisión |
-| `final.jsonl` | Código final. En curso: primero los 32 casos que tocan los últimos arreglos |
+| `final.jsonl` | **La que vale.** Código final (huella `c029f13815`), los dos modos, 66 casos cada uno: 65 y 65 (T025) |
 
-En `golden.jsonl`, con `despues.jsonl`: herramientas 43 de 43 y actual 42 de 43. El 28/12 eran 38 y 42. Es una corrida por modo: una
-diferencia de un caso no dice cuál es mejor.
+En `golden.jsonl`, con `final.jsonl`: herramientas 43 de 43 y actual 42 de 43. El 28/12 eran 38 y 42. Es una corrida por modo: una
+diferencia de un caso no dice cuál es mejor. El detalle está en `comparacion.md`.
 Después de medir se corrigieron controles de los casos nuevos y se recalculó lo guardado, sin llamar al modelo.
+
+- T025, la comparación completa: 65 de 66 en cada modo. `comparacion.md` y los README están al día.
+- Pantalla de Streamlit abierta en el modo con herramientas (31/12): una pregunta que combina base y manuales y un pedido de borrado, que rechazó.
 
 ## Pendiente
 
-1. T025: comparación completa con el código final. Unas 285 llamadas para los dos modos; el límite es de 500 por día. El mismo comando
-   sigue por los casos que falten:
-   `python eval/comparar.py correr --out specs/003-modo-herramientas/comparacion-2/final.jsonl --cases eval/nuevos_003b.jsonl eval/nuevos_003.jsonl eval/golden.jsonl --max-calls 340`
-2. Con ese resultado, actualizar `comparacion.md` y los números del README.
-3. Abrir a mano la pantalla de Streamlit en el modo con herramientas.
+De la etapa 1 no queda nada. Para la demo, sin hacer:
 
-`eval/reservado.jsonl` no se corrió. LangSmith estuvo encendido en las mediciones, como dice el `.env`.
+- En la pantalla, el texto debajo de "Fuente" es el motivo de la última decisión y puede decir "falta consultar..." cuando la respuesta ya está completa.
+- Algunas respuestas copian los manuales sin tildes.
+
+`eval/reservado.jsonl` no se corrió. LangSmith estuvo encendido en las mediciones del 30/12, como dice el `.env`, y apagado en las del 31/12.
+
+## Orden decidido el 30/12/2026
+
+Cerrar el agente (T025 y README), después la tesis sola: capacidad máxima y latencia. La unión va al final.
+La tesis se trabaja en un chat aparte, en su propio repo. En este chat queda solo el cierre del agente.
 
 ## Para la unión con la tesis (sin decidir)
 

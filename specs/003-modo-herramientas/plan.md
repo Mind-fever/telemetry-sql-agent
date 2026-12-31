@@ -41,6 +41,10 @@ Pruebas con pytest, `FakeLLM` y `HashEmbedder`.
 - **D11. `agent_ro` sigue pudiendo leer `doc_chunks`.** Se acepta: el buscador de manuales usa ese rol, y son los mismos textos que
   el agente ya muestra. Si se cargaran documentos reservados, haría falta un rol aparte.
 
+- **D12. `grounded` lo decide el modelo que redacta (FR-016), y a veces se equivoca.** En `n-noev-02` busca y dice que no tiene el
+  costo, pero marca la respuesta con respaldo porque cuenta el estado de la orden. No inventa. Se deja como límite conocido: seguir
+  ajustando el prompt por un caso ya visto sería ajustarse a la prueba. El modo actual hizo lo mismo en `m-noev-03`.
+
 ## Constitution Check
 
 | Principio | Estado |
