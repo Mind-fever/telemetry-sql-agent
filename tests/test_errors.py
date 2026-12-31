@@ -8,6 +8,7 @@ import re
 import psycopg
 import pytest
 
+from telemetry_agent.embeddings import HashEmbedder
 from telemetry_agent.errors import ConfigError, quota_scope, report, service_mark
 from telemetry_agent.graph import Agent
 from telemetry_agent.llm import FakeLLM
@@ -27,7 +28,7 @@ def test_the_code_links_the_message_with_the_log(caplog):
 @pytest.mark.parametrize("res", [
     lambda: ask([psycopg.OperationalError(SECRET)])[0],
     lambda: ask([decide(consultar_dato=[DATO]), psycopg.OperationalError(SECRET)])[0],
-    lambda: Agent(FakeLLM([psycopg.OperationalError(SECRET)]), None).ask("¿?"),
+    lambda: Agent(FakeLLM([psycopg.OperationalError(SECRET)]), HashEmbedder(768)).ask("¿?"),
 ])
 def test_nothing_of_the_connection_reaches_the_user(res):
     dump = res().model_dump_json()

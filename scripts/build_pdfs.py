@@ -14,6 +14,7 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import cm
+from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 OUT = Path(__file__).resolve().parents[1] / "data" / "docs"
@@ -27,12 +28,19 @@ TITLE = ParagraphStyle("TITLE", parent=styles["Title"], fontSize=22, spaceAfter=
 SUB = ParagraphStyle("SUB", parent=styles["BodyText"], fontSize=11, alignment=1, textColor=colors.grey)
 
 
-def table(rows, widths):
+def table(rows):
+    """Cada columna mide lo que su texto mas largo: si se tocan, el lector de PDF pega las celdas ("sensor24 horas")."""
+    size = 9.5
+    while True:
+        widths = [max(stringWidth(str(c), "Helvetica", size) for c in col) + 16 for col in zip(*rows)]
+        if sum(widths) <= A4[0] - 4 * cm:
+            break
+        size -= 0.5
     t = Table(rows, colWidths=widths, repeatRows=1)
     t.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#E8EEF4")),
         ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#9AA5B1")),
-        ("FONTSIZE", (0, 0), (-1, -1), 9.5),
+        ("FONTSIZE", (0, 0), (-1, -1), size),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LEFTPADDING", (0, 0), (-1, -1), 5),
         ("RIGHTPADDING", (0, 0), (-1, -1), 5),
@@ -91,7 +99,7 @@ def manual_mantenimiento():
                 ["Verificación de alineación bomba-motor", "Cada 6 meses"],
                 ["Revisión del sello mecánico y cambio si hay desgaste", "Anual"],
                 ["Limpieza de filtros de succión", "Cada 2 meses"],
-            ], [10 * cm, 6 * cm]),
+            ]),
             Spacer(1, 8),
             P("Si se detecta una fuga continua en el sello, la bomba pasa a estado en mantenimiento y se abre "
               "una orden correctiva de prioridad media. La alineación fuera de tolerancia es la causa más "
@@ -106,7 +114,7 @@ def manual_mantenimiento():
                 ["Medición de resistencia de aislación del bobinado", "Anual"],
                 ["Revisión de bornes y conexiones", "Cada 6 meses"],
                 ["Medición de corriente y comparación con la placa", "Mensual"],
-            ], [8 * cm, 8 * cm]),
+            ]),
             Spacer(1, 8),
             P("Un motor que opera de forma sostenida por encima de su corriente nominal debe revisarse por "
               "sobrecarga mecánica o desbalance de tensión antes de volver a su régimen normal."),
@@ -120,7 +128,7 @@ def manual_mantenimiento():
                 ["Revisión del separador de aceite", "Cada 8.000 horas de funcionamiento"],
                 ["Prueba de la válvula de seguridad", "Anual"],
                 ["Drenaje de condensados del tanque", "Semanal"],
-            ], [8 * cm, 8 * cm]),
+            ]),
             Spacer(1, 8),
             P("La presión normal de trabajo de los compresores está por debajo de 8,5 bar. Una presión sostenida "
               "por encima de ese valor indica una posible falla del control de carga o filtros saturados."),
@@ -150,7 +158,7 @@ def procedimiento_alarmas():
                 ["Severidad", "Condición", "Tiempo máximo de respuesta", "Orden asociada"],
                 ["Alerta", "El valor supera el umbral de alerta del sensor", "24 horas", "Correctiva de prioridad media"],
                 ["Crítica", "El valor supera el umbral crítico del sensor", "2 horas", "Correctiva de prioridad alta"],
-            ], [2.6 * cm, 5.4 * cm, 4 * cm, 4 * cm]),
+            ]),
             Spacer(1, 8),
             P("El tiempo de respuesta se cuenta desde el inicio de la alarma. Una alarma que sigue abierta al "
               "cambio de turno se informa explícitamente al turno entrante."),
@@ -214,7 +222,7 @@ def politica_ordenes():
                 ["Alta", "Alarma crítica, equipo de criticidad alta detenido o riesgo para las personas", "4 horas"],
                 ["Media", "Alarma de alerta o falla que no detiene el proceso", "3 días"],
                 ["Baja", "Mejoras y tareas sin impacto en la operación", "15 días"],
-            ], [2.6 * cm, 9 * cm, 4.4 * cm]),
+            ]),
             Spacer(1, 8),
             P("Las órdenes preventivas toman la prioridad media, salvo en equipos de criticidad baja, que usan "
               "prioridad baja."),

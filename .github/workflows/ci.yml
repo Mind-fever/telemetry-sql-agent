@@ -67,7 +67,8 @@ jobs:
       - name: Fallas de seguridad conocidas
         run: |
           pip install pip-audit
-          pip-audit -r requirements.txt
+          # CVE-2026-137940: pillow, sin version corregida. Esta en ImageMath, que el proyecto no usa. Sacarlo cuando salga el arreglo.
+          pip-audit -r requirements.txt --ignore-vuln CVE-2026-137940
 
   app-publicada:
     if: github.event_name == 'push'

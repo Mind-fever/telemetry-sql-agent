@@ -42,3 +42,10 @@ def test_known_fact_lands_in_the_expected_page():
     hits = [c for c in chunks if "2.500 horas" in c["texto"]]
     assert len(hits) == 1
     assert hits[0]["pagina"] == 4
+
+
+def test_the_cells_of_a_table_do_not_stick_together():
+    rows = "\n".join(c["texto"] for pdf in sorted(DOCS.glob("*.pdf")) for c in ingest_docs.chunks_from_pdf(pdf)).splitlines()
+    assert "Crítica El valor supera el umbral crítico del sensor 2 horas Correctiva de prioridad alta" in rows
+    assert "Alta Alarma crítica, equipo de criticidad alta detenido o riesgo para las personas 4 horas" in rows
+    assert "Limpieza de filtros de succión Cada 2 meses" in rows
