@@ -78,6 +78,11 @@ def calendar(today: date) -> str:
             f"- el mes pasado: desde {before} incluido hasta {month} excluido")
 
 
+def reference_dates() -> str:
+    """Las fechas relativas de los datos de ejemplo, que no se actualizan. Las usa el modo actual."""
+    return f"Fechas, ya calculadas. Son las de los datos, no las del reloj:\n{calendar(date.fromisoformat(reference_date()))}"
+
+
 def plant_today() -> date:
     return datetime.now(ZoneInfo(TIMEZONE)).date()
 

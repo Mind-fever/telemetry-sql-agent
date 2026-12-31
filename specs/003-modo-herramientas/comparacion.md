@@ -1,5 +1,19 @@
 # Comparación de los dos modos
 
+## Corrección del modo actual, 31/12/2026
+
+Después de la comparación de abajo se corrigieron las fechas del modo actual (FR-017) y se volvió a medir, con el código `c08ec3787c`:
+
+- **La pregunta que fallaba** ("¿cuántas órdenes se cerraron el mes pasado?") se hizo 6 veces y las 6 contestó bien: 0, en agosto. Antes fallaba a veces.
+- **Los otros 3 casos nuevos de fechas** (`nuevos_003c.jsonl`) aprobaron, con una corrida.
+- **Del conjunto completo se midieron 60 de 66 casos, y aprobaron 59.** Los 6 que faltan son de `nuevos_003b.jsonl`: se llegó al tope de llamadas. No se
+  completan, porque la 004 propone retirar este modo.
+- **La falla es `noev-01`:** contesta que no tiene el precio sin haber buscado. Ya había fallado el 28/12. Se resuelve en la 004.
+- **`edge-05` se corrigió:** aprobaba cualquier respuesta que dijera "septiembre". Ahora compara el número con la base. Las respuestas guardadas en
+  `comparacion-2/` dan lo mismo con el control nuevo. De las corridas anteriores no se guardó la respuesta, así que no se puede comprobar.
+
+Los datos están en `comparacion-3/`.
+
 ## Resultado final, 31/12/2026
 
 **Con los arreglos, los dos modos quedan parejos: 65 de 66 cada uno.** El modo con herramientas ya no falla al combinar la base con

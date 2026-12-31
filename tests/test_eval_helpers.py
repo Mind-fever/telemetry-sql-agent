@@ -270,7 +270,7 @@ def test_an_embeddings_outage_is_not_counted_as_a_wrong_answer():
 def test_the_new_checks_on_backing_search_and_period():
     decision = ToolDecision(round=1, action="consultar", reason="")
     dated = {"id": "d", "category": "dates", "period_regex": "29"}
-    assert ev.evaluate_case(dated, resp(answer="Ayer hubo 4."), None) == {}  # al modo actual no se le pide
+    assert ev.evaluate_case(dated, resp(answer="Ayer hubo 4."), None) == {"nombra_el_periodo": False}  # en los dos modos
     assert ev.evaluate_case(dated, resp(answer="Ayer hubo 4.", decisions=[decision]), None) == {"nombra_el_periodo": False}
     assert not ev.evaluate_case({"id": "p", "category": "partial", "expect_grounded": True}, resp(grounded=False), None)["con_respaldo"]
     stuck = resp(route="none", grounded=False)

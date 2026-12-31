@@ -51,7 +51,7 @@ local con Docker sigue funcionando igual.
 Última corrida, 15 de octubre de 2026, con `gemini-3.5-flash-lite`: 43 de 43 casos aprobados con
 `eval/run_eval.py`. El experimento de LangSmith del mismo día dio 42 de 43: una pregunta sin respaldo se
 respondió bien, pero sin buscar en las fuentes. El detalle está en `eval/results/latest.md`.
-Las pruebas automáticas eran 105 en esa fecha. Hoy son 210 y pasan todas.
+Las pruebas automáticas eran 105 en esa fecha. Hoy son 212 y pasan todas.
 
 Además hay un conjunto reservado de 8 casos (`eval/reservado.jsonl`) que no se usó para ajustar los prompts.
 Se corrió una sola vez, el 14 de octubre de 2026, y dio 8 de 8 (`eval/results/latest-reservado.md`).

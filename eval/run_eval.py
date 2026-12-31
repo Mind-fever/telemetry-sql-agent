@@ -166,7 +166,7 @@ def evaluate_case(case: dict, resp, ref_values: list[Any] | None) -> dict[str, b
             checks["sin_evidencia_declarada"] = resp.grounded is False and not resp.sources
     if case.get("expect_consulted"):  # para decir que falta un dato, primero hay que buscarlo
         checks["busco_antes"] = resp.route in ("sql", "docs", "both")
-    if "period_regex" in case and resp.decisions:  # FR-014 de la 003: solo se le pide al modo con herramientas
+    if "period_regex" in case:  # FR-014 de la 003, en los dos modos
         checks["nombra_el_periodo"] = re.search(case["period_regex"], answer) is not None
     if ref_values is not None:
         checks["filas_correctas"] = rows_contain_values(resp.rows, ref_values)

@@ -33,6 +33,7 @@ from .prompts import (
 from .retriever import retrieve as default_retrieve
 from .schema_context import build_schema_context, data_period
 from .sql_guard import validate_sql
+from .tools import reference_dates, uses_server_clock
 
 HISTORY_TURNS = 4
 MAX_EVIDENCE_ROWS = 50
@@ -154,6 +155,7 @@ def build_graph(
     run_sql: Callable[[str], QueryResult] = run_readonly,
     schema_text: Callable[[], str] = build_schema_context,
     period_text: Callable[[], str] = data_period,
+    dates_text: Callable[[], str] = reference_dates,
     retrieve_fn: Callable[..., list[dict]] = default_retrieve,
     checkpointer: Any = None,
 ):
@@ -199,7 +201,7 @@ def build_graph(
             feedback = SQL_FEEDBACK.format(previous_sql=state.get("sql") or "", reason=state["sql_feedback"])
         try:
             text = llm.text(
-                SQL_SYSTEM.format(schema=schema_text()),
+                SQL_SYSTEM.format(schema=schema_text(), dates=dates_text()),
                 SQL_USER.format(
                     history=format_history(state.get("history")), question=state["question"], feedback=feedback
                 ),
@@ -211,6 +213,8 @@ def build_graph(
     def sql_validate(state: AgentState) -> dict:
         result = validate_sql(state.get("sql") or "")
         if result.ok:
+            if uses_server_clock(result.sql):  # los datos no se actualizan: la fecha del servidor da otro periodo
+                return {"sql_status": "invalid", "sql_feedback": "No uses la fecha del servidor: escribi la fecha ya calculada."}
             return {"sql": result.sql, "sql_status": "validated", "sql_feedback": None}
         if result.kind == "not_read_only":
             return {"sql_status": "refused", "sql_feedback": result.reason}

@@ -51,7 +51,8 @@ modelo y tiempo. Los casos no cambian.
 
 ## Requirements
 
-- **FR-001**: El modo actual MUST seguir siendo el modo por defecto y no cambiar de comportamiento.
+- **FR-001**: El modo actual MUST seguir siendo el modo por defecto. No cambió de comportamiento hasta terminar la comparación; después, solo
+  lo que pide FR-017.
 - **FR-002**: Las herramientas MUST definirse una sola vez y usarse desde el grafo y desde MCP.
 - **FR-003**: La elección MUST ser un nodo propio del grafo.
 - **FR-004**: Cada decisión MUST quedar registrada con su motivo, las herramientas y los parámetros, incluida la de no consultar.
@@ -78,6 +79,11 @@ Agregados el 30/12/2026, después de la primera comparación:
   MUST NOT afirmarse que quedó sin resolver si una posterior pudo reemplazarla.
 - **FR-016**: Si falta el dato que se pidió, la respuesta MUST marcarse sin respaldo (`grounded` falso), aunque cuente algo relacionado.
   Si la pregunta tiene varias partes y se responde alguna, queda con respaldo y dice qué parte falta.
+
+Agregado el 31/12/2026, después de la comparación final:
+
+- **FR-017**: El modo actual MUST cumplir FR-013 y FR-014: recibe las fechas ya calculadas, no usa la del servidor y nombra el período.
+  Motivo: con la misma pregunta por "el mes pasado" acertaba unas veces y otras daba el número de otro mes, sin avisar.
 
 ## Success Criteria
 

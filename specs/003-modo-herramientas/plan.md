@@ -5,7 +5,7 @@
 ## Summary
 
 Una lista de herramientas (`tools.py`) usada por un grafo nuevo (`tool_graph.py`) y por un servidor MCP
-(`mcp_server.py`). El grafo actual (`graph.py`) no se toca.
+(`mcp_server.py`). El grafo actual (`graph.py`) no se tocó hasta terminar la comparación; después, solo las fechas (D13).
 
 ## Technical Context
 
@@ -44,6 +44,10 @@ Pruebas con pytest, `FakeLLM` y `HashEmbedder`.
 - **D12. `grounded` lo decide el modelo que redacta (FR-016), y a veces se equivoca.** En `n-noev-02` busca y dice que no tiene el
   costo, pero marca la respuesta con respaldo porque cuenta el estado de la orden. No inventa. Se deja como límite conocido: seguir
   ajustando el prompt por un caso ya visto sería ajustarse a la prueba. El modo actual hizo lo mismo en `m-noev-03`.
+- **D13. El modo actual usa las mismas fechas calculadas (FR-017).** Antes el modelo recibía "hoy" y calculaba el mes él mismo. Ahora usa la
+  misma función que las herramientas (`calendar`). Un SQL con la fecha del servidor vuelve a escribirse, con el circuito de reintentos que ya
+  existía. Los textos que recibe el modo con herramientas no cambiaron, así que su medición sigue valiendo.
+  Límite: "la semana pasada" o "hace tres meses" todavía los calcula el modelo; nombrar el período permite notar un error.
 
 ## Constitution Check
 

@@ -100,8 +100,12 @@ tablas y columnas de este esquema.
 
 {schema}
 
+{dates}
+
 Reglas obligatorias:
 """ + SQL_RULES + """
+- Para hoy, ayer, este mes o el mes pasado usa las fechas ya calculadas de arriba. Escribi la fecha, no current_date \
+ni now().
 
 Responde solo con la consulta dentro de un bloque ```sql ... ```, sin explicaciones."""
 
@@ -127,10 +131,11 @@ de la evidencia.
 - La evidencia de la base trae la consulta ejecutada y sus filas. Las filas ya cumplen todas las condiciones de la \
 consulta: si filtra por turno = 'noche', las filas devueltas son los tecnicos del turno noche, aunque \
 esa columna no aparezca entre las columnas.
+- Si la consulta filtra por fechas, nombra siempre en la respuesta el dia, el mes o el periodo que se consulto, con su \
+fecha. No alcanza con repetir "ayer" o "el mes pasado".
 - La evidencia de la base indica el periodo_con_datos. Si la consulta filtra por fechas que caen fuera de ese \
-periodo (por ejemplo, un mes anterior al primero con datos), da el resultado y aclara en la misma \
-respuesta que periodo cubren los datos. Si la consulta no filtra por fechas, o filtra dentro del periodo, no \
-menciones el periodo.
+periodo (por ejemplo, un mes anterior al primero con datos), da el resultado y aclara ademas que periodo cubren los \
+datos. Si no, no menciones periodo_con_datos.
 - Cuando des un valor medido por un sensor (una lectura, un promedio, un maximo o un umbral), decilo con su unidad \
 si la evidencia la trae. La unidad C significa grados Celsius.
 - Si la pregunta pide el que mas o el que menos y la evidencia trae varias filas empatadas en el primer lugar, \

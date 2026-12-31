@@ -33,3 +33,6 @@
 - [x] T023 Falta de datos marcada, también en respuestas parciales (FR-016).
 - [x] T024 Revisión independiente y correcciones.
 - [x] T025 Comparación completa de los dos modos con el código final: 65 de 66 cada uno.
+- [x] T026 Casos de fechas que comparan el número, antes del código: `eval/nuevos_003c.jsonl`. `edge-05` aprueba cualquier respuesta que diga "septiembre".
+- [x] T027 Fechas calculadas, período nombrado y sin el reloj del servidor en el modo actual (FR-017), con pruebas.
+- [x] T028 Volver a medir el modo actual: 59 de 60, con las fechas bien. Quedaron 6 casos sin medir (`comparacion-3/`).

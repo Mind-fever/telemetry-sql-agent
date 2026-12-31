@@ -56,7 +56,7 @@ See `specs/003-modo-herramientas/`.
 | Main set, local evaluator | 43 of 43 |
 | Main set, LangSmith experiment on the same day | 42 of 43 |
 | Held-out set, never used to tune the prompts, run once | 8 of 8 |
-| Automated tests | 210 passing |
+| Automated tests | 212 passing |
 
 The case that failed in LangSmith was a question with no supporting evidence: the answer was correct, but the agent did not search the sources first.
 
