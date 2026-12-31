@@ -11,6 +11,7 @@ from typing import Any, Protocol, TypeVar
 from pydantic import BaseModel
 
 from .config import get_settings
+from .errors import ConfigError
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -39,7 +40,7 @@ class GeminiLLM:
 
         settings = get_settings()
         if not settings.gemini_api_key:
-            raise RuntimeError("Falta GEMINI_API_KEY en el entorno (ver .env.example).")
+            raise ConfigError("Falta GEMINI_API_KEY en el entorno (ver .env.example).")
         # max_retries reintenta con espera ante errores transitorios, incluido el limite de cuota.
         self._chat = ChatGoogleGenerativeAI(
             model=settings.gemini_model,

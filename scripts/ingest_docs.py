@@ -21,7 +21,7 @@ MAX_CHARS = 900
 
 # Cada pagina de los PDF trae un pie ("MAN-001 | Documento ficticio ..." y "Pagina N"). Se descarta
 # para que no contamine todos los fragmentos.
-_FOOTER = re.compile(r"^(?:[A-Z]{3}-\d{3} \| Documento ficticio.*|Pagina \d+)$")
+_FOOTER = re.compile(r"^(?:[A-Z]{3}-\d{3} \| Documento ficticio.*|P[aá]gina \d+)$")
 
 
 def clean_page_text(text: str) -> list[str]:

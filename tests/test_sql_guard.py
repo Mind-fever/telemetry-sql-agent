@@ -107,3 +107,56 @@ def test_a_with_cannot_hide_a_forbidden_table(query):
 ])
 def test_a_common_with_is_still_allowed(query):
     assert validate_sql(query).ok
+
+
+# ------------------------------------------------- solo funciones permitidas (P-12)
+@pytest.mark.parametrize("query", [
+    "select version()", "select current_user", "select session_user", "select current_database()", "select current_schema()",
+    "select inet_server_addr()", "select getpgusername()", "select has_table_privilege('agent_ro', 'areas', 'insert')",
+    "select 'pg_authid'::regclass::oid", "select cast('areas' as regclass)", "select repeat('x', 20000000) from areas",
+    "select lpad('x', 20000000) from areas", "select random() from areas", "select una_funcion_nueva(1) from areas",
+    "select * from pg_ls_dir('.')", "select * from una_funcion_nueva()",
+])
+def test_a_function_that_is_not_listed_is_rejected(query):
+    result = validate_sql(query)
+    assert not result.ok and result.kind == "invalid"
+
+
+@pytest.mark.parametrize("query", [
+    "select d::date from generate_series(date '2026-09-01', date '2026-09-30', interval '1 day') d",
+    "select fecha_inicio::date, count(*) from alarmas where fecha_inicio >= date '2026-09-30' - interval '45 days' group by 1",
+    "select round(100.0 * count(*) filter (where severidad = 'critica') / nullif(count(*), 0), 1) from alarmas",
+    "select percentile_cont(0.5) within group (order by valor), stddev(valor), corr(valor, valor) from lecturas",
+    "select date_trunc('week', fecha_inicio), extract(hour from fecha_inicio), to_char(fecha_inicio, 'YYYY-MM') from alarmas",
+    "select age(fecha_cierre, fecha_creacion), fecha_inicio at time zone 'UTC' from ordenes_mantenimiento, alarmas",
+    "select row_number() over (order by id), lag(id) over (order by id), rank() over (order by id) from alarmas",
+    "select string_agg(nombre, ', '), array_agg(nombre), lower(nombre), coalesce(nombre, '-'), left(nombre, 3) from areas group by nombre",
+    "select case when exists (select 1 from alarmas) then 1 else 0 end, abs(-1), ceil(1.2), greatest(1, 2) from areas",
+    "select * from equipos where codigo = any(array['P-101']) and nombre ~* 'bomba' and nombre not in ('x')",
+    "select make_date(2026, 9, 1), date_part('dow', fecha_inicio), length(descripcion), concat(id, 'x'), trim(descripcion) from alarmas",
+])
+def test_common_functions_are_allowed(query):
+    result = validate_sql(query)
+    assert result.ok, result.reason
+
+
+@pytest.mark.parametrize("query", [
+    'with "Doc_chunks" as (select 1 as a) select texto from doc_chunks',
+    'with "Pg_roles" as (select 1 as a) select * from pg_roles',
+    'with doc_chunks as (select 1 as a) select * from "doc_chunks", "Doc_chunks"',
+    "select array[16736, 1259]::_regclass", "select '1'::un_tipo", "select 'a'::name", "select 1::oid",
+    "select user", "select current_role from areas", "select system_user", "select User from areas",
+])
+def test_quotes_types_and_session_names_do_not_open_a_hole(query):
+    assert not validate_sql(query).ok
+
+
+@pytest.mark.parametrize("query", [
+    'with "Mis Datos" as (select 1 as a) select * from "Mis Datos"', 'with x as (select 1 as a) select * from X',
+    "select date(fecha_inicio), justify_interval(interval '40 days'), make_interval(days => 3) from alarmas",
+    "select to_timestamp(0), array_to_string(array_agg(id), ','), json_agg(id), power(2, 3), 2 ^ 3, any_value(id) from alarmas",
+    "select every(id > 0), 1::numeric(10, 2), '1'::int, 'a'::varchar(3), 1::float8, 1::bigint, true::boolean from areas",
+])
+def test_what_postgres_reads_the_same_is_allowed(query):
+    result = validate_sql(query)
+    assert result.ok, result.reason

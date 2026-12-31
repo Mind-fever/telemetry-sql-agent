@@ -51,6 +51,9 @@ jobs:
         env:
           EXIGIR_BASE: "true" # sin base, las pruebas que la usan fallan en lugar de saltearse
 
+      - name: Ejemplos guardados
+        run: python scripts/build_examples.py --check || echo "::warning::Los ejemplos guardados no valen para este codigo. Antes de publicar hay que correr scripts/build_examples.py."
+
   dependencias:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -72,7 +75,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      # Comprueba que la app siga en pie despues de publicar. No prueba una pregunta: gastaria cupo de Gemini.
+      # Comprueba que la app siga en pie. No sabe que version contesta: si la publicacion demora, es la anterior. No prueba una pregunta: gastaria cupo de Gemini.
       - name: La app responde
         run: |
           sleep 120

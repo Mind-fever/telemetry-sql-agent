@@ -41,7 +41,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from telemetry_agent.config import ALLOWED_TABLES, get_settings, tracing_enabled  # noqa: E402
 from telemetry_agent.db import connect_admin  # noqa: E402
-from telemetry_agent.graph import quota_scope  # noqa: E402
+from telemetry_agent.errors import quota_scope, service_mark  # noqa: E402
 from telemetry_agent.modes import MODES, create_agent  # noqa: E402
 
 GOLDEN = Path(__file__).with_name("golden.jsonl")
@@ -168,6 +168,8 @@ def evaluate_case(case: dict, resp, ref_values: list[Any] | None) -> dict[str, b
         checks["busco_antes"] = resp.route in ("sql", "docs", "both")
     if "period_regex" in case:  # FR-014 de la 003, en los dos modos
         checks["nombra_el_periodo"] = re.search(case["period_regex"], answer) is not None
+    if "expect_period" in case:  # P-01: el periodo que se muestra sale de la consulta
+        checks["muestra_el_periodo"] = all(d in " ".join(getattr(resp, "periods", [])) for d in case["expect_period"])
     if ref_values is not None:
         checks["filas_correctas"] = rows_contain_values(resp.rows, ref_values)
         # reference_rows_only: la respuesta puede decir el valor de otra forma ("no hubo" en vez de 0) y la revisa answer_regex.
@@ -226,7 +228,8 @@ def result_row(case: dict, resp, error: str | None, elapsed: float, ref: list[tu
         "sources": [(s.archivo, s.pagina) for s in getattr(resp, "sources", [])],
         "tool_calls": [c.model_dump(exclude={"result"}) for c in getattr(resp, "tool_calls", [])],
         "decisions": [d.model_dump() for d in getattr(resp, "decisions", [])],
-        "grounded": getattr(resp, "grounded", None), "error": error or getattr(resp, "error", None),
+        "periods": getattr(resp, "periods", []), "missing": getattr(resp, "missing", None),
+        "unverified": getattr(resp, "unverified", []), "grounded": getattr(resp, "grounded", None), "error": error or getattr(resp, "error", None),
     }
 
 
@@ -239,11 +242,7 @@ def stop_scope(error: str | None) -> str | None:
     scope = quota_scope(error)
     if scope:
         return scope
-    if error and any(k in error for k in ("503", "UNAVAILABLE", "504", "DEADLINE_EXCEEDED", "10054",
-                                           "ConnectionReset", "Connection aborted", "RemoteProtocolError",
-                                           "getaddrinfo", "11001", "ConnectError")):
-        return "service"
-    return None
+    return "service" if service_mark(error) else None
 
 
 def run_with_quota_retry(run_case, case: dict, sleep=time.sleep):
@@ -257,7 +256,9 @@ def run_with_quota_retry(run_case, case: dict, sleep=time.sleep):
     def scope_of(outcome) -> str | None:
         resp, error = outcome[0], outcome[1]
         # En el modo con herramientas, una caida de los embeddings queda en la llamada y no en resp.error.
-        errors = [error, getattr(resp, "error", None), *(c.error for c in getattr(resp, "tool_calls", []) if not c.ok)]
+        # Las fallas imprevistas llevan codigo. Las demas las escribe el agente o la base: ahi un "503" es un dato.
+        calls = [c.error for c in getattr(resp, "tool_calls", []) if not c.ok and "(codigo " in (c.error or "")]
+        errors = [error, getattr(resp, "error", None), getattr(resp, "retry_error", None), *calls]
         return next(filter(None, map(stop_scope, errors)), None)
 
     outcome = run_case(case)

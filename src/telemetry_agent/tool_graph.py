@@ -21,10 +21,12 @@ from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, Field, create_model
 
 from .config import TIMEZONE, get_settings
-from .graph import _fail_text, _message, _with_history, format_history, quota_scope
+from .conversation import fail_text, format_history, message, with_history
+from .errors import quota_scope
 from .llm import LLM
+from .numbers import unsupported_numbers
 from .models import AgentResponse, DataSource, Source, ToolCall, ToolDecision, ToolSynthesis
-from .prompts import CHOOSE_SYSTEM, CHOOSE_USER, TOOL_SYNTH_SYSTEM, TOOL_SYNTH_USER
+from .prompts import CHOOSE_SYSTEM, CHOOSE_USER, NUMBERS_FEEDBACK, TOOL_SYNTH_SYSTEM, TOOL_SYNTH_USER
 from .tools import Tool, ToolError, calendar, call_tool, describe_dates, describe_guide, mentions_data, plant_today
 
 NO_DATA = {
@@ -50,6 +52,15 @@ DIRECT_REASONS = {
     "responder_sin_fuentes": ("saludo", "ayuda", "tema_ajeno", "ambigua"),
     "rechazar": ("escritura", "instrucciones"),
 }
+UNVERIFIED = {
+    "es": "\n\n**Atención:** no pude comprobar en las fuentes estos números: {what}.",
+    "en": "\n\n**Warning:** I couldn't verify these numbers in the sources: {what}.",
+}
+TOO_LONG = {
+    "es": "La pregunta es demasiado larga. Resumila en menos de {limit} letras.",
+    "en": "The question is too long. Please keep it under {limit} characters.",
+}
+MAX_QUESTION_CHARS = 1_000
 FAILED = {
     "es": " Además, no se pudo completar: {what}.",
     "en": " Also, this could not be completed: {what}.",
@@ -58,7 +69,7 @@ FAILED = {
 
 class ToolState(TypedDict, total=False):
     question: str
-    history: list[dict[str, str]]
+    history: list[dict[str, Any]]
     language: str
     round: int
     action: str
@@ -74,6 +85,9 @@ class ToolState(TypedDict, total=False):
     grounded: bool
     refused: bool
     used: list[dict[str, Any]]  # evidencia citada
+    missing: str
+    unverified: list[str]
+    retry_error: str | None
     auto_cited: bool
     error: str | None
 
@@ -81,7 +95,7 @@ class ToolState(TypedDict, total=False):
 _RESET: dict[str, Any] = {
     "language": "es", "round": 0, "action": "", "direct_reply": None, "pending": [], "keep_going": False,
     "feedback": None, "needed": [], "challenged": False, "decisions": [], "tool_calls": [], "answer": "", "grounded": True, "refused": False,
-    "used": [], "auto_cited": False, "error": None,
+    "used": [], "missing": "", "unverified": [], "retry_error": None, "auto_cited": False, "error": None,
 }
 
 
@@ -169,6 +183,12 @@ def _describe(call: dict[str, Any]) -> str:
     return call["tool"]
 
 
+def sql_results(used: list[dict[str, Any]], calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Los resultados de SQL citados. Si no se cito ninguno, los de todas las consultas que anduvieron."""
+    return [i["data"]["result"] for i in used if i["kind"] == "data" and i["data"]["tool"] == "consultar_sql"] \
+        or [c["result"] for c in calls if c["ok"] and c["tool"] == "consultar_sql"]
+
+
 def build_tool_graph(
     llm: LLM,
     tools: Sequence[Tool],
@@ -203,7 +223,7 @@ def build_tool_graph(
                 context="\n\n".join(filter(None, (describe_guide(t) for t in tools))),
             )
             d = llm.structured(system, CHOOSE_USER.format(
-                history=format_history(state.get("history")), question=state["question"],
+                history=format_history(state.get("history"), with_sql=True), question=state["question"],
                 evidence=format_evidence(evidence_items(state["tool_calls"])),
                 failed="\n".join(failed) or "(ninguna)",
             ), decision_type)
@@ -212,7 +232,7 @@ def build_tool_graph(
             return {"round": round_, "action": "invalida", "pending": [], "feedback": reason,
                     "decisions": [*state["decisions"], {"round": round_, "action": "invalida", "reason": reason, "tools": []}]}
         except Exception as exc:  # noqa: BLE001
-            return {"error": _fail_text(exc)}
+            return {"error": fail_text(exc)}
 
         chosen = [{"tool": name, "args": args.model_dump(mode="json", exclude_none=True)}
                   for name in by_name for args in getattr(d, name)]
@@ -268,9 +288,9 @@ def build_tool_graph(
 
     def reply_direct(state: ToolState) -> dict:
         refused = state["action"] == "rechazar"
-        answer = state.get("direct_reply") or _message("refused" if refused else "none", state["language"])
+        answer = state.get("direct_reply") or message("refused" if refused else "none", state["language"])
         # Insistio en no buscar aunque la pregunta nombra algo de la planta: se le cree, pero sin respaldo.
-        return {"answer": answer, "refused": refused, "grounded": not state["challenged"], "history": _with_history(state, answer)}
+        return {"answer": answer, "refused": refused, "grounded": not state["challenged"], "history": with_history(state, answer)}
 
     # -------------------------------------------------------------- ejecutar
     def execute(state: ToolState) -> dict:
@@ -283,11 +303,11 @@ def build_tool_graph(
             except ToolError as exc:
                 record |= {"ok": False, "error": str(exc)}
                 if exc.write_attempt:
-                    answer = _message("refused", state["language"])
+                    answer = message("refused", state["language"])
                     return {"tool_calls": [*calls, record], "refused": True, "answer": answer,
-                            "history": _with_history(state, answer)}
+                            "history": with_history(state, answer)}
             except Exception as exc:  # noqa: BLE001  por ejemplo, el servicio de embeddings
-                detail = _fail_text(exc)
+                detail = fail_text(exc)
                 record |= {"ok": False, "error": detail.removeprefix("QUOTA:")}
                 if detail.startswith("QUOTA:"):  # no tiene sentido seguir llamando
                     return {"error": detail, "tool_calls": [*calls, record], "pending": []}
@@ -310,10 +330,10 @@ def build_tool_graph(
         if not items:  # todo fallo: no hay nada que resumir y no se gasta una llamada
             if not state["tool_calls"]:
                 answer = NOT_LOOKED[language]
-                return {"answer": answer, "grounded": False, "history": _with_history(state, answer)}
+                return {"answer": answer, "grounded": False, "history": with_history(state, answer)}
             only_docs = {c["tool"] for c in state["tool_calls"]} == {"buscar_manuales"}
-            answer = _message("no_docs" if only_docs else "sql_failed", language)
-            return {"answer": answer, "grounded": False, "history": _with_history(state, answer)}
+            answer = message("no_docs" if only_docs else "sql_failed", language)
+            return {"answer": answer, "grounded": False, "history": with_history(state, answer)}
 
         lost, maybe = split_failures(state["tool_calls"])
         missing = missing_sources(state)
@@ -330,32 +350,47 @@ def build_tool_graph(
                 answer += FAILED[language].format(what="; ".join(names(lost) + missing))
             if maybe:
                 answer += REPLACED[language].format(what="; ".join(names(maybe)))
-            return {"answer": answer, "grounded": True, "used": items, "history": _with_history(state, answer)}
+            return {"answer": answer, "grounded": True, "used": items, "history": with_history(state, answer)}
 
         failed = [f"- {c['tool']} {json.dumps(c['args'], ensure_ascii=False)}: {c['error']}{note}"
                   for group, note in ((lost, ""), (maybe, " (despues hubo otra consulta: fijate si pide lo mismo)")) for c in group]
         failed += [f"- {name}: hacia falta y no se llego a consultar" for name in missing]
+        history, evidence = format_history(state.get("history")), format_evidence(items)
+        user = TOOL_SYNTH_USER.format(question=state["question"], history=history, evidence=evidence,
+                                      failed="\n".join(failed) or "(ninguna)")
+        # La cantidad de filas tambien es un dato: "los tecnicos son 5".
+        counts = [len(i["data"]["result"].get("filas", [])) for i in items if i["kind"] == "data"]
+        known = "\n".join([state["question"], history, evidence, clock(), *map(str, counts)])
         try:
-            out = llm.structured(TOOL_SYNTH_SYSTEM, TOOL_SYNTH_USER.format(
-                question=state["question"], history=format_history(state.get("history")),
-                evidence=format_evidence(items), failed="\n".join(failed) or "(ninguna)",
-            ), ToolSynthesis)
+            out = llm.structured(TOOL_SYNTH_SYSTEM, user, ToolSynthesis)
         except Exception as exc:  # noqa: BLE001
-            return {"error": _fail_text(exc)}
-        used = [items[i - 1] for i in dict.fromkeys(out.used_evidence) if 1 <= i <= len(items)] if out.grounded else []
-        auto = out.grounded and not used
+            return {"error": fail_text(exc)}
+        unverified = unsupported_numbers(out.answer, known)
+        retry_error = None
+        if unverified:  # una sola oportunidad de corregirse
+            feedback = NUMBERS_FEEDBACK.format(answer=out.answer, numbers=", ".join(unverified))
+            try:
+                out = llm.structured(TOOL_SYNTH_SYSTEM, user + feedback, ToolSynthesis)
+                unverified = unsupported_numbers(out.answer, known)
+            except Exception as exc:  # noqa: BLE001  queda la primera respuesta, con el aviso
+                retry_error = fail_text(exc)
+        answered = out.answered != "nada"
+        used = [items[i - 1] for i in dict.fromkeys(out.used_evidence) if 1 <= i <= len(items)] if answered else []
+        auto = answered and not used
         if auto:
             used = items  # el modelo se olvido de citar: se cita todo lo que tuvo a la vista y se avisa
-        return {"answer": out.answer, "grounded": out.grounded, "used": used, "auto_cited": auto,
-                "history": _with_history(state, out.answer)}
+        answer = out.answer + (UNVERIFIED[language].format(what=", ".join(unverified)) if unverified else "")
+        return {"answer": answer, "grounded": answered and not unverified, "used": used, "auto_cited": auto,
+                "missing": "" if out.answered == "todo" else out.missing.strip(), "unverified": unverified, "retry_error": retry_error,
+                "history": with_history(state, answer, ";\n".join(q["consulta"] for q in sql_results(used, state["tool_calls"])))}
 
     def fail(state: ToolState) -> dict:
         detail, language = state.get("error") or "", state.get("language", "es")
         if detail.startswith("QUOTA:"):
-            answer = _message("quota_day" if quota_scope(detail) == "day" else "quota", language)
+            answer = message("quota_day" if quota_scope(detail) == "day" else "quota", language)
         else:
-            answer = _message("error", language, detail=detail)
-        return {"answer": answer, "grounded": False, "used": [], "history": _with_history(state, answer)}
+            answer = message("error", language, detail=detail)
+        return {"answer": answer, "grounded": False, "used": [], "history": with_history(state, answer)}
 
     g = StateGraph(ToolState)
     for name, fn in [("choose", choose), ("reply_direct", reply_direct), ("execute", execute),
@@ -379,6 +414,8 @@ class ToolAgent:
 
     def ask(self, question: str, thread_id: str = "default", metadata: dict[str, Any] | None = None,
             tags: list[str] | None = None) -> AgentResponse:
+        if len(question) > MAX_QUESTION_CHARS:  # no se gasta una llamada
+            return AgentResponse(answer=TOO_LONG["es"].format(limit=MAX_QUESTION_CHARS), route="none", grounded=False)
         state = self.graph.invoke({"question": question, **_RESET}, config={
             "configurable": {"thread_id": thread_id},
             "run_name": "agente-herramientas",
@@ -386,6 +423,16 @@ class ToolAgent:
             "metadata": metadata or {},
         })
         return to_response(state)
+
+    def is_new(self, thread_id: str) -> bool:
+        """True si en esa conversacion todavia no se pregunto nada."""
+        return not self.graph.get_state({"configurable": {"thread_id": thread_id}}).values.get("history")
+
+    def remember(self, thread_id: str, question: str, res: AgentResponse) -> None:
+        """Suma a la conversacion una respuesta que no salio del grafo, para que se pueda repreguntar."""
+        config = {"configurable": {"thread_id": thread_id}}
+        history = with_history({"question": question, "history": self.graph.get_state(config).values.get("history")}, res.answer, res.sql)
+        self.graph.update_state(config, {"history": history}, as_node="synthesize")
 
 
 def to_response(state: dict[str, Any]) -> AgentResponse:
@@ -396,8 +443,8 @@ def to_response(state: dict[str, Any]) -> AgentResponse:
              else "docs" if uses_docs else "sql" if uses_db else "none")
     used = state["used"]
     # Las consultas SQL citadas, con sus filas juntas. Si no se cito ninguna, las que se ejecutaron.
-    queries = [i["data"]["result"] for i in used if i["kind"] == "data" and i["data"]["tool"] == "consultar_sql"] \
-        or [c["result"] for c in calls if c["ok"] and c["tool"] == "consultar_sql"]
+    queries = sql_results(used, calls)
+    totals = [q.get("filas_en_total", len(q["filas"])) for q in queries]
     reasons = [d["reason"] for d in state["decisions"] if d["action"] == "consultar"] or \
         [d["reason"] for d in state["decisions"]]
     return AgentResponse(
@@ -407,6 +454,11 @@ def to_response(state: dict[str, Any]) -> AgentResponse:
         sql=";\n".join(q["consulta"] for q in queries) or None,
         rows=[row for q in queries for row in q["filas"]] if queries else None,
         rows_truncated=any(q["recortado"] for q in queries),
+        rows_total=sum(totals) if queries and None not in totals else None,
+        periods=list(dict.fromkeys(p for q in queries for p in q.get("periodo_consultado", []))),
+        missing=state["missing"] or None,
+        unverified=state["unverified"],
+        retry_error=state["retry_error"],
         sources=[Source(**i["data"]) for i in used if i["kind"] == "doc"],
         refused=state["refused"],
         grounded=state["grounded"],

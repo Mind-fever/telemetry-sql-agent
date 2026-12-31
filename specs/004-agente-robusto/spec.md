@@ -7,7 +7,7 @@ arreglar varias cosas y probarlas juntas."
 
 ## Criterio
 
-Cada límite termina de una de estas formas, y ninguna es "queda anotado":
+Cada límite termina de una de estas formas:
 
 - **Se arregla,** con una prueba que fallaba antes.
 - **Se decide no hacerlo,** con el motivo y con qué tendría que pasar para revisarlo.
@@ -29,37 +29,10 @@ Pruebas del 31/12/2026, sin Gemini, contra la base local:
 | Temperatura 0 | **Gemini la ignora en este modelo,** según su propio aviso. Por eso la misma pregunta puede cambiar |
 | Memoria por conversación | 75 KB, y no se libera hasta reiniciar |
 
-## Se arregla
+## Qué se hace
 
-Tercera versión del 31/12/2026, con lo comprobado arriba.
-
-| # | Problema | Decisión y costo | Qué se descartó |
-|---|---|---|---|
-| 1 | "La semana pasada" o "hace tres meses" los calcula el modelo | Hoy, ayer, semana y mes van calculados. Para el resto, el modelo escribe la cuenta en SQL desde una fecha fija y **la hace PostgreSQL**. El período consultado lo saca el código de la consulta y se muestra siempre | Una lista con todos los períodos: alarga cada pedido y nunca cubre "hace 45 días" |
-| 2 | Dice "no tengo el dato" y lo marca con respaldo | El modelo declara si respondió todo, una parte o nada, y qué falta. La marca la pone el código | Insistir en el prompt |
-| 3 | Nada comprueba que los números salgan de la evidencia | Lo comprueba el código. Si uno no está, se redacta una vez más; si sigue, se avisa. Las cuentas se piden en SQL, para que el resultado esté en la evidencia. Probado con las respuestas guardadas: ver arriba | Otro modelo que revise: duplica llamadas y también se equivoca. Activarlo sin medir los avisos falsos |
-| 4 | Dos modos: un error se arregló en uno y no en el otro | Si el de herramientas aprueba, **el otro se borra en esta misma etapa**. Para volver atrás está git | Mantenerlo "por las dudas" hasta la unión: es el mismo problema por más tiempo |
-| 5 | Un visitante puede agotar el cupo de la app pública | Los datos no cambian, así que **una pregunta repetida se contesta con la respuesta guardada**, sin llamar a Gemini. Más un tope por sesión. Con el cupo agotado, los ejemplos siguen andando y se avisa | Un tope diario propio: Gemini ya tiene uno, y no evita quedarse sin servicio |
-| 6 | Un error técnico puede mostrar el servidor o el usuario de la base | Mensaje general con un **código de error**, y el detalle en el registro con ese mismo código | Ocultarlo sin código: no habría forma de encontrarlo después |
-| 7 | Si el resultado se recorta, no dice cuántas filas hay | Contarlas solo cuando hubo recorte | |
-| 8 | En una pregunta de seguimiento solo ve el texto anterior, cortado | Guardar también la consulta anterior | |
-| 9 | La pantalla dice "falta consultar..." con la respuesta completa, y hay respuestas sin tildes | Resumen armado por código. **Los tres PDF no tienen ninguna tilde:** se corrigen en su origen y se cargan otra vez | Pedir tildes solo en el prompt: tapa el síntoma |
-| 10 | Una sola corrida por caso: el error de fechas apareció en una de tres mediciones, y el modelo ignora la temperatura | Los casos críticos se corren 3 veces y se informa cuántas pasaron | Dar por bueno un total de una corrida |
-| 11 | Publicar no exige que pasen las pruebas: la app se despliega desde `master` | **CI/CD:** GitHub Actions corre las pruebas en cada pull request, con PostgreSQL, y revisa las dependencias con fallas conocidas. Las claves las frena GitHub antes de subirlas (*push protection*). `master` solo acepta cambios aprobados. Al unirlos se publica la app y se comprueba que responda. Volver atrás es revertir el commit | Medir con Gemini en cada subida: gasta el cupo y da resultados variables. Queda como paso manual |
-| 12 | El validador prohíbe una lista de funciones, y siempre puede faltar una | Al revés: **una lista de las permitidas**. Incluye `generate_series`. Costo: una función útil que falte se rechaza, y el modelo la corrige | Seguir sumando prohibidas |
-| 13 | Una celda puede traer cualquier tamaño | Tope de letras por celda y del total, con aviso de recorte. También en el largo de la pregunta | |
-
-## Se decide no hacerlo ahora
-
-| Límite | Motivo | Se revisa si |
-|---|---|---|
-| Un SQL válido puede no ser lo que se preguntó | Ningún sistema lo elimina. Se reduce con la evaluación, y se puede notar porque se muestran la consulta, las filas y el período | Aparece un tipo de error que se repite |
-| La búsqueda en manuales no combina palabras exactas ni descarta fragmentos lejanos | Son tres PDF y aprueba todos los casos. Un umbral elegido hoy sería arbitrario | Falla un caso de manuales o se suman documentos |
-| Las conversaciones se pierden al reiniciar | Guardarlas exige un rol que escriba, y el agente es de solo lectura por diseño | Se hace la unión con la telemetría. La memoria: si hay miles de conversaciones entre reinicios |
-| La descripción de los datos se lee una vez y no se renueva | Los datos de ejemplo no cambian: hoy no resuelve nada | Se hace la unión: ahí es obligatorio |
-| Cada consulta abre una conexión nueva | Local tarda unos 32 ms, contra varios segundos de la respuesta. Falta medirlo contra la base en la nube | Pesa más del 10 % de la respuesta, o hay varios usuarios a la vez |
-| MCP sin autenticación | Solo funciona dentro de la misma PC, donde no se expone | Se publica en una red |
-| Cambiar a otro modelo si Gemini está saturado | Cambia la calidad sin que el usuario lo sepa. Ya reintenta | Las caídas molestan en el uso real |
+Los problemas **P-01 a P-13** de [`docs/problemas-y-decisiones.md`](../../docs/problemas-y-decisiones.md), con la solución que está ahí. Lo que se decidió no hacer
+ahora y por qué está en el mismo archivo.
 
 ## Requirements
 

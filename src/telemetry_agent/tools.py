@@ -21,12 +21,14 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlglot import exp
 
 from .config import ALLOWED_TABLES, TIMEZONE, get_settings
-from .db import run_readonly
+from .db import QueryResult, cut_to_size, run_readonly
 from .embeddings import Embedder
+from .errors import logger
 from .prompts import SQL_RULES
 from .retriever import retrieve
 from .schema_context import build_schema_context, data_period, plant_names, reference_date
 from .sql_guard import validate_sql
+from .sql_period import queried_periods
 
 MAX_PERIOD = timedelta(days=31)
 
@@ -73,7 +75,10 @@ def calendar(today: date) -> str:
     month = today.replace(day=1)
     before = (month - timedelta(days=1)).replace(day=1)
     after = (month + timedelta(days=31)).replace(day=1)
+    monday = today - timedelta(days=today.weekday())
     return (f"- hoy: {today}\n- ayer: {today - timedelta(days=1)}\n"
+            f"- esta semana: desde {monday} incluido hasta {monday + timedelta(days=7)} excluido\n"
+            f"- la semana pasada: desde {monday - timedelta(days=7)} incluido hasta {monday} excluido\n"
             f"- este mes: desde {month} incluido hasta {after} excluido\n"
             f"- el mes pasado: desde {before} incluido hasta {month} excluido")
 
@@ -225,12 +230,39 @@ def telemetry_guide() -> str:
 # ------------------------------------------------------------------------ sql
 _CLOCK = tuple(getattr(exp, n) for n in ("CurrentDate", "CurrentTime", "CurrentTimestamp", "Localtime", "Localtimestamp")
                if hasattr(exp, n))
+_CLOCK_TEXT = re.compile(r"^\s*(now|today|yesterday|tomorrow)\b", re.IGNORECASE)  # PostgreSQL los convierte en fecha
 _CLOCK_NAMES = {"now", "clock_timestamp", "statement_timestamp", "transaction_timestamp", "timeofday"}
 
 
 def uses_server_clock(query: str) -> bool:
     tree = sqlglot.parse_one(query, read="postgres")
-    return any(isinstance(n, _CLOCK) or (isinstance(n, exp.Anonymous) and n.name.lower() in _CLOCK_NAMES) for n in tree.walk())
+    return any(
+        isinstance(n, _CLOCK) or (isinstance(n, exp.Anonymous) and n.name.lower() in _CLOCK_NAMES)
+        or (isinstance(n, exp.Literal) and n.is_string and _CLOCK_TEXT.match(n.this) and len(n.this) < 30 and "(" not in n.this)
+        for n in tree.walk())
+
+
+def _evaluate_dates(expressions: list[str]) -> list[datetime]:
+    """Resuelve las cuentas de fechas de una consulta ya validada, en la hora de la planta."""
+    columns = ", ".join(f"({e})::timestamptz at time zone '{TIMEZONE}' as f{i}" for i, e in enumerate(expressions))
+    return [datetime.fromisoformat(v) for v in run_readonly(f"select {columns}").rows[0].values()]
+
+
+def periods_of(query: str) -> list[str]:
+    """El periodo consultado. Es informacion de mas: si no se puede leer, la respuesta sale igual."""
+    try:
+        return queried_periods(query, _evaluate_dates)
+    except Exception:  # noqa: BLE001
+        logger.warning("No se pudo leer el periodo de la consulta.", exc_info=True)
+        return []
+
+
+def count_rows(query: str) -> int | None:
+    """Cuantas filas tiene el resultado entero. Solo se pide si se recorto."""
+    try:
+        return run_readonly(f"select count(*) as n from (\n{query}\n) as resultado").rows[0]["n"]
+    except psycopg.Error:  # por ejemplo, tarda demasiado
+        return None
 
 
 class SqlArgs(BaseModel):
@@ -250,8 +282,15 @@ def sql_tool(telemetry: bool) -> Tool:
             raise ToolError(checked.reason, write_attempt=checked.kind == "not_read_only")
         if not telemetry and uses_server_clock(checked.sql):
             raise ToolError(f"No uses la fecha del servidor: para estos datos hoy es {reference_date()}. Escribi la fecha.")
-        found = run_readonly(checked.sql)
+        full: QueryResult = run_readonly(checked.sql)
+        found, shortened = cut_to_size(full)
         out = {"consulta": checked.sql, "columnas": found.columns, "filas": found.rows, "recortado": found.truncated}
+        if periods := periods_of(checked.sql):
+            out["periodo_consultado"] = periods
+        if found.truncated:
+            out["filas_en_total"] = count_rows(checked.sql) if full.truncated else len(full.rows)
+        if shortened:
+            out["textos_acortados"] = True
         return out if telemetry else {"periodo_con_datos": data_period(), **out}
 
     def guide() -> str:

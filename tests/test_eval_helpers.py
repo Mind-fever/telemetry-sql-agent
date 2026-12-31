@@ -261,7 +261,7 @@ def test_a_half_written_line_is_ignored_and_the_first_result_counts(tmp_path):
 
 
 def test_an_embeddings_outage_is_not_counted_as_a_wrong_answer():
-    call = ToolCall(round=1, tool="buscar_manuales", args={}, ok=False, error=SERVICE, called_at="")
+    call = ToolCall(round=1, tool="buscar_manuales", args={}, ok=False, error=f"ServerError {SERVICE} (codigo bcdfghjk)", called_at="")
     outcomes = [(resp(tool_calls=[call]), None, 1.0, None), (resp(), None, 1.0, None)]
     _, scope = ev.run_with_quota_retry(lambda c: outcomes.pop(0), {"id": "c"}, sleep=lambda s: None)
     assert scope is None and outcomes == []

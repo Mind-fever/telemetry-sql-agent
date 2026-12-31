@@ -14,7 +14,6 @@ De cada caso y modo vale el primer resultado completo: no se repite uno que fall
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import statistics
@@ -76,20 +75,14 @@ def read(path: Path) -> list[dict]:
     return rows
 
 
-def code_version() -> str:
-    """Huella de lo que se mide: el codigo del agente, con los prompts."""
-    digest = hashlib.sha256()
-    for path in sorted((ev.ROOT / "src/telemetry_agent").glob("*.py")):
-        digest.update(path.name.encode() + path.read_bytes().replace(b"\r\n", b"\n"))
-    return digest.hexdigest()[:10]
-
-
 def correr(args) -> None:
     os.environ["GEMINI_MAX_ATTEMPTS"] = "1"  # asi una llamada es un pedido
     from telemetry_agent.db import connect_admin
     from telemetry_agent.embeddings import get_embedder
     from telemetry_agent.llm import get_llm
     from telemetry_agent.modes import create_agent
+
+    from telemetry_agent.answers import code_version
 
     version, model = code_version(), ev.get_settings().gemini_model
     pace = Pace(args.gap, args.max_calls)
@@ -98,14 +91,15 @@ def correr(args) -> None:
     saved = read(args.out)
     if args.out.exists():  # sin la linea cortada, si habia: lo que sigue se agrega al final
         args.out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in saved), encoding="utf-8", newline="\n")
-    done = {(r["mode"], r["cases"], r["id"]) for r in saved}
+    done = {(r["mode"], r["cases"], r["id"], r.get("run", 1)) for r in saved}
     with connect_admin() as conn:
         before = ev.table_counts(conn)
-        todo = [(m, f.stem, c, ev.run_reference(conn, c["reference_sql"]) if "reference_sql" in c else None)
-                for f in args.cases for c in ev.load_cases(f) for m in args.modes if (m, f.stem, c["id"]) not in done
+        todo = [(m, f.stem, c, ev.run_reference(conn, c["reference_sql"]) if "reference_sql" in c else None, run)
+                for run in range(1, args.repeat + 1) for f in args.cases for c in ev.load_cases(f) for m in args.modes
+                if (m, f.stem, c["id"], run) not in done
                 and (not args.only or c["id"] in args.only.split(","))]
     stopped = None
-    for n, (mode, cases_file, case, ref) in enumerate(todo, start=1):
+    for n, (mode, cases_file, case, ref, run) in enumerate(todo, start=1):
         waited = [0.0]
 
         def ask(c):
@@ -129,7 +123,7 @@ def correr(args) -> None:
             break
         row = ev.result_row(case, resp, error, elapsed - waited[0], ref, (llm.calls, embedder.calls))
         with args.out.open("a", encoding="utf-8", newline="\n") as f:
-            f.write(json.dumps({"mode": mode, "cases": cases_file, "code": version, "model": model, **row}, ensure_ascii=False) + "\n")
+            f.write(json.dumps({"mode": mode, "cases": cases_file, "run": run, "code": version, "model": model, **row}, ensure_ascii=False) + "\n")
         print(f"[{n}/{len(todo)}] {'OK   ' if row['passed'] else 'FALLA'} {mode:12s} {case['id']}", flush=True)
     with connect_admin() as conn:
         intact = ev.table_counts(conn) == before
@@ -146,7 +140,7 @@ def informe(paths: list[Path]) -> str:
         by: dict[str, dict[str, dict]] = {m: {} for m in modes}
         for r in rows:
             if r["cases"] == cases:
-                by[r["mode"]].setdefault(r["id"], r)  # vale el primero
+                by[r["mode"]].setdefault(r["id"], r)  # vale el primero; las repeticiones van aparte
         cats = list(dict.fromkeys(r["category"] for r in rows if r["cases"] == cases))
 
         def ok(m, cat=None):
@@ -165,7 +159,17 @@ def informe(paths: list[Path]) -> str:
             versions = {r.get("code", "sin anotar") for r in by[m].values()}
             if len(versions) > 1:
                 out += [f"**Aviso:** en {m} hay resultados de versiones distintas del código: {', '.join(sorted(versions))}.", ""]
-        failed = [r for m in modes for r in by[m].values() if not r["passed"]]
+        for m in modes:  # el modelo no responde siempre igual: una corrida sola no alcanza (P-10)
+            runs: dict[str, list[bool]] = {}
+            for r in rows:
+                if (r["cases"], r["mode"]) == (cases, m):
+                    runs.setdefault(r["id"], []).append(r["passed"])
+            repeated = {k: v for k, v in runs.items() if len(v) > 1}
+            if repeated:
+                always = sum(all(v) for v in repeated.values())
+                bad = ", ".join(f"`{k}` {sum(v)} de {len(v)}" for k, v in repeated.items() if not all(v))
+                out += [f"Repetidos en {m}: {always} de {len(repeated)} casos aprobaron siempre." + (f" No siempre: {bad}." if bad else ""), ""]
+        failed = [r for r in rows if r["cases"] == cases and not r["passed"]]
         out += [f"- `{r['id']}` ({r['mode']}): falla {', '.join(k for k, v in r['checks'].items() if not v)}. "
                 f"Respuesta: {(r['answer'] or '')[:300]}" for r in failed] + [""]
     return "\n".join(out)
@@ -182,6 +186,7 @@ def main() -> None:
     run.add_argument("--max-calls", type=int, required=True)
     run.add_argument("--gap", type=float, default=4.3, help="segundos entre llamadas (el limite gratuito es por minuto)")
     run.add_argument("--patience", type=int, default=8, help="cuantas veces mas insistir si el servicio esta saturado")
+    run.add_argument("--repeat", type=int, default=1, help="cuantas veces correr cada caso")
     show = sub.add_parser("informe")
     show.add_argument("paths", type=Path, nargs="+")
     args = ap.parse_args()

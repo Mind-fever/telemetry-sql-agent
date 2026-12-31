@@ -16,6 +16,7 @@ import warnings
 from typing import Protocol
 
 from .config import get_settings
+from .errors import ConfigError
 
 
 class Embedder(Protocol):
@@ -41,7 +42,7 @@ class GeminiEmbedder:
 
         settings = get_settings()
         if not settings.gemini_api_key:
-            raise RuntimeError("Falta GEMINI_API_KEY en el entorno (ver .env.example).")
+            raise ConfigError("Falta GEMINI_API_KEY en el entorno (ver .env.example).")
         self._client = genai.Client(api_key=settings.gemini_api_key)
         self._model = settings.embedding_model
         self.dimensions = settings.embedding_dimensions

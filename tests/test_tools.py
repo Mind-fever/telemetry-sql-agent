@@ -40,7 +40,7 @@ def decide(action="consultar", **kw):
 
 
 def synth(*used, answer="ok", grounded=True):
-    return {"answer": answer, "grounded": grounded, "used_evidence": list(used)}
+    return {"answer": answer, "answered": "todo" if grounded else "nada", "used_evidence": list(used)}
 
 
 def ask(script, tools=None, question="¿?"):
@@ -501,3 +501,61 @@ def test_mcp_reports_errors_without_leaking_connection_details():
     assert result.is_error and "clave" in result.content[0].text
     _, result = over_mcp(fake_tools(), "borrar_todo", {})
     assert result.is_error
+
+
+# ------------------------------------------------------------------ spec 004
+def full(answered="todo", missing="", answer="ok", used=(1,)):
+    return {"answered": answered, "missing": missing, "answer": answer, "used_evidence": list(used)}
+
+
+@pytest.mark.parametrize("answered,missing,grounded,shown,cited", [
+    ("todo", "", True, None, 1), ("parte", "el costo", True, "el costo", 1), ("nada", "el costo", False, "el costo", 0)])
+def test_backing_comes_from_what_was_answered(answered, missing, grounded, shown, cited):
+    res, _ = ask([decide(consultar_dato=[DATO]), full(answered, missing)])
+    assert (res.grounded, res.missing, len(res.data_sources)) == (grounded, shown, cited)
+
+
+def test_an_invented_number_is_corrected_once():
+    res, llm = ask([decide(consultar_dato=[DATO]), full(answer="son 41"), full(answer="son 7")])
+    assert res.answer == "son 7" and res.grounded and not res.unverified
+    assert "no figuran en la evidencia: 41" in llm.calls[2]["user"]
+
+
+@pytest.mark.parametrize("second", [full(answer="son 42"), RuntimeError("503")])
+def test_if_it_insists_the_user_is_warned(second):
+    res, llm = ask([decide(consultar_dato=[DATO]), full(answer="son 41"), second])
+    assert "no pude comprobar" in res.answer and len(res.unverified) == 1 and not res.grounded
+    assert res.data_sources and res.error is None and len(llm.calls) == 3
+
+
+def test_the_numbers_of_the_question_and_the_row_count_are_valid(sql):
+    res, llm = ask([decide(consultar_sql=[{"consulta": "select * from areas"}]), full(answer="De 85 pedidas hay 1.")],
+                   [sql_tool(False)], "¿hay 85?")
+    assert res.grounded and len(llm.calls) == 2
+
+
+def test_a_follow_up_sees_the_previous_query(sql):
+    query = {"consulta": "select count(*) as n from alarmas where severidad = 'critica'"}
+    llm = FakeLLM([decide(consultar_sql=[query]), full(answer="3"), decide("responder_sin_fuentes", direct_reply="Ok.")])
+    agent = ToolAgent(llm, [sql_tool(False)])
+    agent.ask("¿cuántas críticas?", "t")
+    agent.ask("¿y las de alerta?", "t")
+    assert "Consulta que se uso para responder: select count(*) as n from alarmas" in llm.calls[2]["user"]
+
+
+def test_the_period_and_the_total_reach_the_response(monkeypatch, sql):
+    monkeypatch.setattr(tools_module, "run_readonly", lambda q, *a, **k: QueryResult(["n"], [{"n": 171}] * 2, "count(*)" not in q))
+    monkeypatch.setattr(tools_module, "periods_of", lambda q: ["fecha_inicio: 2026-08-01 a 2026-08-31"])
+    res, _ = ask([decide(consultar_sql=[{"consulta": "select id from alarmas"}]), full(answer="171")], [sql_tool(False)])
+    assert (res.rows_truncated, res.rows_total, res.periods) == (True, 171, ["fecha_inicio: 2026-08-01 a 2026-08-31"])
+
+
+def test_a_question_that_is_too_long_costs_nothing():
+    res, llm = ask([], question="x" * 1_001)
+    assert "demasiado larga" in res.answer and llm.calls == []
+
+
+def test_weeks_start_on_monday():
+    text = tools_module.calendar(date(2026, 9, 30))
+    assert "esta semana: desde 2026-09-28 incluido hasta 2026-10-05" in text
+    assert "la semana pasada: desde 2026-09-21 incluido hasta 2026-09-28" in text

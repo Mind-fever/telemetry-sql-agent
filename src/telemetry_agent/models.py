@@ -44,8 +44,10 @@ class Source(BaseModel):
 class ToolSynthesis(BaseModel):
     """Salida de la sintesis en el modo con herramientas."""
 
+    answered: Literal["todo", "parte", "nada"] = Field(
+        description="Cuanto de lo que se pregunta esta en la evidencia. nada: no esta el dato pedido, aunque haya algo relacionado")
+    missing: str = Field(default="", description="Que dato pedido no esta en la evidencia. Vacio si answered es todo")
     answer: str = Field(description="Respuesta final, en el idioma de la pregunta, basada solo en la evidencia")
-    grounded: bool = Field(description="False si la evidencia no alcanza para responder")
     used_evidence: list[int] = Field(
         default_factory=list, description="Numeros de TODAS las evidencias que respaldan la respuesta"
     )
@@ -91,6 +93,8 @@ class AgentResponse(BaseModel):
     sql: str | None = None
     rows: list[dict[str, Any]] | None = None
     rows_truncated: bool = False
+    rows_total: int | None = None  # cuantas filas habia, si el resultado se recorto
+    periods: list[str] = Field(default_factory=list)  # el periodo consultado, sacado de la consulta
     sources: list[Source] = Field(default_factory=list)
     refused: bool = False
     grounded: bool = True
@@ -99,4 +103,8 @@ class AgentResponse(BaseModel):
     decisions: list[ToolDecision] = Field(default_factory=list)
     tool_calls: list[ToolCall] = Field(default_factory=list)
     data_sources: list[DataSource] = Field(default_factory=list)
+    missing: str | None = None  # lo que se pidio y no esta en la evidencia
+    unverified: list[str] = Field(default_factory=list)  # numeros de la respuesta que no estan en la evidencia
+    retry_error: str | None = None  # fallo la segunda redaccion y quedo la primera
+    cached: bool = False  # la misma pregunta ya se habia respondido y los datos no cambiaron
     auto_cited: bool = False  # el modelo no dijo que evidencia uso y se cito toda la que tuvo a la vista

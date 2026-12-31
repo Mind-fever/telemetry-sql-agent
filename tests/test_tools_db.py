@@ -46,3 +46,52 @@ def test_a_database_error_reaches_the_model_and_a_long_result_is_cut(tools):
         call_tool(tools[1], {"consulta": "select no_existe from equipos"})
     cut = call_tool(tools[1], {"consulta": "select * from lecturas"})
     assert cut["recortado"] and len(cut["filas"]) == 50
+
+
+def test_a_cut_result_says_how_many_rows_there_are(tools):
+    cut = call_tool(tools[1], {"consulta": "select * from alarmas -- todas"})
+    assert cut["recortado"] and cut["filas_en_total"] == run_readonly("select count(*) as n from alarmas").rows[0]["n"]
+    assert "filas_en_total" not in call_tool(tools[1], {"consulta": "select * from areas"})
+    twice = call_tool(tools[1], {"consulta": "select a.id, b.id from alarmas a cross join alarmas b"})
+    assert twice["filas_en_total"] == cut["filas_en_total"] ** 2
+
+
+def test_a_huge_text_is_cut(tools):
+    query = "select string_agg(l.valor::text, ' ') as todo from lecturas l"
+    out = call_tool(tools[1], {"consulta": query})
+    assert out["textos_acortados"] and len(out["filas"][0]["todo"]) < 1_100 and not out["recortado"]
+
+
+def test_days_without_alarms_can_be_asked(tools):
+    out = call_tool(tools[1], {"consulta": (
+        "select d::date as dia from generate_series(date '2026-09-01', date '2026-09-30', interval '1 day') d where not exists "
+        "(select 1 from alarmas where severidad = 'critica' and fecha_inicio::date = d::date) order by 1")})
+    assert [r["dia"] for r in out["filas"]] == ["2026-09-22", "2026-09-29"]
+    assert out["periodo_consultado"] == ["dias: 2026-09-01 a 2026-09-30"]
+
+
+def test_columns_with_the_same_name_are_both_kept(tools):
+    out = call_tool(tools[1], {"consulta": "select e.nombre, ar.nombre from equipos e join areas ar on ar.id = e.area_id limit 1"})
+    assert out["columnas"] == ["nombre", "nombre_2"] and out["filas"][0]["nombre"] != out["filas"][0]["nombre_2"]
+
+
+def test_only_the_rows_that_are_shown_travel(tools):
+    import tracemalloc
+
+    tracemalloc.start()
+    out = call_tool(tools[1], {"consulta": "select g, g as b from generate_series(1, 300000) g"})
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert out["filas_en_total"] == 300_000 and peak < 5_000_000
+
+
+def test_a_very_wide_row_is_cut_too(tools):
+    columns = ", ".join(f"t c{i}" for i in range(300))
+    out = call_tool(tools[1], {"consulta": f"with x as (select string_agg(id::text, ',') as t from lecturas) select {columns} from x"})
+    assert out["textos_acortados"] and len(str(out["filas"][0])) < 45_000
+
+
+@pytest.mark.parametrize("query", ["select 'today'::date from areas", "select 1 from alarmas where fecha_inicio >= 'yesterday'"])
+def test_a_text_that_means_today_is_the_server_clock_too(tools, query):
+    with pytest.raises(ToolError, match="2026-09-30"):
+        call_tool(tools[1], {"consulta": query})
