@@ -303,7 +303,35 @@ Después de desplegar, conviene revisar en el registro de construcción que diga
 versión y falla una dependencia, hay que borrar la app y crearla de nuevo, porque la versión no se puede cambiar
 sobre una app existente.
 
-### 4. Si la app o la base están dormidas
+### 4. Publicar una versión nueva
+
+La app se publica sola al unir un cambio a `master`. Si cambiaron los manuales o el código del agente, antes hay que
+seguir este orden. Si no, la app anda igual, pero descarta los ejemplos ya respondidos y cada uno gasta cupo.
+
+1. Cargar los manuales en la base local, que gasta 2 llamadas de embeddings, y rehacer el volcado:
+
+   ```bash
+   python scripts/ingest_docs.py
+   docker compose exec -T db pg_dump -U postgres -d telemetria --data-only --no-owner --no-privileges > db/dump/telemetria_datos.sql
+   ```
+
+2. Con el código ya definitivo, responder los ejemplos y revisarlos: `python scripts/build_examples.py`.
+3. Si cambiaron los manuales, cargarlos también en Neon. Reemplaza solo los fragmentos, en una transacción:
+
+   ```bash
+   DATABASE_URL="<cadena directa de Neon>" python scripts/ingest_docs.py
+   ```
+
+4. Comprobar que los ejemplos valen contra Neon. No gasta llamadas:
+
+   ```bash
+   DATABASE_URL_RO="<NUBE_DATABASE_URL_RO>" python scripts/build_examples.py --check
+   ```
+
+   Usa el modelo y los límites de `.env`: tienen que ser los mismos que en los Secrets de Streamlit.
+5. Unir el cambio a `master`.
+
+### 5. Si la app o la base están dormidas
 
 - **Streamlit** duerme la app cuando pasa un tiempo sin visitas (unas 12 horas, según su foro). En ese caso
   aparece un aviso con un botón para despertarla. El 16 de octubre, después de la noche, la app abrió al
