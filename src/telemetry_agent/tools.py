@@ -23,6 +23,7 @@ from sqlglot import exp
 from .config import ALLOWED_TABLES, TIMEZONE, get_settings
 from .db import QueryResult, cut_to_size, run_readonly
 from .embeddings import Embedder
+from .equipment import card, compare, find_asset, plant_code, registry
 from .errors import logger
 from .prompts import SQL_RULES
 from .retriever import retrieve
@@ -128,7 +129,7 @@ def call_tool(tool: Tool, raw_args: dict[str, Any]) -> dict[str, Any]:
 class TelemetryArgs(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    activo: str = Field(pattern=r"^[a-z0-9_-]+$", description="Equipo, por ejemplo equipo-1")
+    activo: str = Field(pattern=r"^[A-Za-z0-9_-]+$", description="Equipo, por ejemplo equipo-1, o su codigo en la planta si lo tiene")
     variable: str = Field(pattern=r"^[a-z0-9_-]+$", description="Variable medida, por ejemplo temperatura")
     desde: datetime | None = Field(
         default=None, description="Inicio del periodo, incluido (ISO 8601 con zona). Si falta: una hora antes de hasta")
@@ -175,9 +176,10 @@ def _to_ns(moment: datetime) -> int:
     return ((moment - _EPOCH) // timedelta(microseconds=1)) * 1000
 
 
-def telemetry_catalog() -> list[dict[str, Any]]:
-    """Equipos y variables que alguna vez tuvieron una medicion."""
-    return run_readonly(_CATALOG_SQL, max_rows=500).rows
+def telemetry_catalog(known: dict[str, dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    """Equipos y variables que alguna vez tuvieron una medicion, con su codigo de la planta si esta registrado."""
+    rows = run_readonly(_CATALOG_SQL, max_rows=500).rows
+    return [r | ({"codigo": known[r["activo"]]["codigo"]} if r["activo"] in (known or {}) else {}) for r in rows]
 
 
 def query_telemetry(args: TelemetryArgs) -> dict[str, Any]:
@@ -191,21 +193,33 @@ def query_telemetry(args: TelemetryArgs) -> dict[str, Any]:
     if end - start > MAX_PERIOD:
         raise ToolError(f"El periodo supera el maximo de {MAX_PERIOD.days} dias.")
 
+    known = registry()
+    asset = find_asset(args.activo, known) or args.activo
+    period = {"desde": start.astimezone(zone).isoformat(), "hasta": end.astimezone(zone).isoformat()}
+    if asset == args.activo and asset not in (known or {}):
+        if known is not None and (code := plant_code(asset)):
+            return {"tabla": "telemetria.mediciones", "activo": code, "variable": args.variable, "periodo": period,
+                    "sin_datos": True, "cantidad": 0, "motivo": "equipo_de_la_planta_sin_telemetria"}
+        if asset != asset.lower():  # la telemetria solo usa minusculas: es un codigo que no se sabe a cual corresponde
+            names = ", ".join(r["activo"] for r in telemetry_catalog())
+            raise ToolError(f"No se sabe que equipo con telemetria es {asset}. Los que hay: {names}.")
+
     # hora elige las particiones a leer; ts_ns es el indice dentro de cada una.
-    where = (args.activo, args.variable, start, end, _to_ns(start), _to_ns(end))
+    where = (asset, args.variable, start, end, _to_ns(start), _to_ns(end))
     out: dict[str, Any] = {
         "tabla": "telemetria.mediciones",
-        "activo": args.activo,
+        "activo": asset,
         "variable": args.variable,
-        "periodo": {"desde": start.astimezone(zone).isoformat(), "hasta": end.astimezone(zone).isoformat()},
+        "periodo": period,
+        **card(asset, known),
     }
     summary = run_readonly(_SUMMARY_SQL, where).rows[0]
     if summary["cantidad"] == 0:
-        known = run_readonly(_KNOWN_SQL, (args.activo, args.variable)).rows[0]["conocida"]
+        measured = run_readonly(_KNOWN_SQL, (asset, args.variable)).rows[0]["conocida"]
         out |= {"sin_datos": True, "cantidad": 0,
-                "motivo": "sin_mediciones_en_el_periodo" if known else "equipo_o_variable_sin_ninguna_medicion"}
-        if not known:
-            out["disponibles"] = telemetry_catalog()
+                "motivo": "sin_mediciones_en_el_periodo" if measured else "equipo_o_variable_sin_ninguna_medicion"}
+        if not measured:
+            out["disponibles"] = telemetry_catalog(known)
         return out
     if summary["unidad"] != summary["otra_unidad"]:
         raise ToolError("Hay mas de una unidad en el periodo: el resumen no seria valido.")
@@ -218,13 +232,19 @@ def query_telemetry(args: TelemetryArgs) -> dict[str, Any]:
         "minimo": summary["minimo"],
         "maximo": summary["maximo"],
         "promedio": summary["promedio"],
+        **(compare(out["ficha"]["codigo"], args.variable, summary["unidad"], last[0]["valor"], summary["maximo"]) if out.get("ficha") else {}),
         # hora_ns va como texto: un cliente de JavaScript redondea los enteros de 19 cifras.
         "ultimas": last,
     }
 
 
 def telemetry_guide() -> str:
-    lines = [f"  - {r['activo']}: {r['variables']}" for r in telemetry_catalog()]
+    known = registry()
+    lines = []
+    for r in telemetry_catalog(known):
+        row = (known or {}).get(r["activo"])
+        name = "" if known is None else f" = {row['codigo']} ({row['tipo']})" if row and row["tipo"] else " (sin ficha)"
+        lines.append(f"  - {r['activo']}{name}: {r['variables']}")
     return "Equipos con telemetria y sus variables:\n" + ("\n".join(lines) or "  (todavia no hay mediciones)")
 
 
@@ -355,7 +375,8 @@ def build_tools(
         tools.append(Tool(
             "consultar_telemetria",
             "Mediciones de un equipo guardadas por el middleware: cantidad, minimo, maximo, promedio y las ultimas "
-            "mediciones de una variable en un periodo, con su unidad y su hora original. Si no hay datos lo informa.",
+            "mediciones de una variable en un periodo, con su unidad y su hora original. Si se sabe que maquina es, trae su ficha "
+            "y compara con sus limites. Si no hay datos lo informa.",
             TelemetryArgs, query_telemetry, telemetry_guide, today=plant_today, names=lambda: [r["activo"] for r in telemetry_catalog()],
         ))
     return tools

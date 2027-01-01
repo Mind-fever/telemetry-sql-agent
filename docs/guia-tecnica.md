@@ -38,7 +38,7 @@ local con Docker sigue funcionando igual.
 Última corrida, 15 de octubre de 2026, con `gemini-3.5-flash-lite`: 43 de 43 casos aprobados con
 `eval/run_eval.py`. El experimento de LangSmith del mismo día dio 42 de 43: una pregunta sin respaldo se
 respondió bien, pero sin buscar en las fuentes. El detalle está en `eval/results/latest.md`.
-Las pruebas automáticas eran 105 en esa fecha. El 1 de enero de 2027 son 438 y pasan todas.
+Las pruebas automáticas eran 105 en esa fecha. El 1 de enero de 2027 son 458 y pasan todas.
 
 Además hay un conjunto reservado de 8 casos (`eval/reservado.jsonl`) que no se usó para ajustar los prompts.
 Se corrió una sola vez, el 14 de octubre de 2026, y dio 8 de 8 (`eval/results/latest-reservado.md`).
@@ -105,6 +105,25 @@ docker compose cp db/dump/telemetria_datos.sql db:/tmp/telemetria_datos.sql
 docker compose exec -T db psql -U postgres -d telemetria -f /tmp/telemetria_datos.sql
 ```
 
+### Con Docker
+
+La imagen trae el agente con su página de chat, sin claves y sin base: las dos cosas se pasan al arrancar.
+
+```bash
+docker build -t telemetry-sql-agent .
+docker run --rm -p 8501:8501 -e GEMINI_API_KEY -e DATABASE_URL_RO telemetry-sql-agent
+```
+
+Dentro del contenedor, `localhost` es el propio contenedor. Para usar la base de `docker compose`, el servidor en `DATABASE_URL_RO` es
+`host.docker.internal` (en Linux hace falta agregar `--add-host host.docker.internal:host-gateway`). Con la misma imagen se cargan los datos:
+
+```bash
+docker run --rm -e DATABASE_URL -e DATABASE_URL_RO telemetry-sql-agent sh -c "python scripts/setup_db.py && python scripts/seed.py"
+docker run --rm -e DATABASE_URL -e GEMINI_API_KEY telemetry-sql-agent python scripts/ingest_docs.py
+```
+
+`setup_db.py` borra y vuelve a crear las tablas del agente.
+
 ### Variables de entorno
 
 | Variable | Para qué |
@@ -160,6 +179,19 @@ respuesta. Cada decisión queda registrada con su motivo, también la de no cons
 
 Con la telemetría conectada, la tabla `lecturas` de ejemplo deja de estar disponible, para que no haya dos fuentes
 de mediciones.
+
+El pipeline nombra los equipos a su manera (`equipo-10`). Para que el agente sepa qué máquina es cada uno, quien conecta los dos sistemas
+crea esta tabla y le da lectura a `agent_ro`:
+
+```sql
+create table telemetria.equipos (activo text primary key, codigo text not null unique);
+insert into telemetria.equipos values ('equipo-10', 'M-309');
+grant select on telemetria.equipos to agent_ro;
+```
+
+Con ella se puede preguntar por `M-309` o por `equipo-10`. El resultado suma la ficha y compara la medición con los límites de ese equipo,
+que salen de `sensores`. La comparación y el cambio de unidades (kPa y bar) los hace el código. Un equipo que no está en la tabla sale "sin
+ficha". Sin la tabla, todo funciona igual. El detalle está en `specs/005-ficha-de-equipos/`.
 
 ```bash
 MODO_AGENTE=herramientas python -m telemetry_agent.cli "¿Cuántas alarmas críticas hubo en septiembre?"

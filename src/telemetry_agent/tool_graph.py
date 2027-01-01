@@ -38,6 +38,11 @@ UNKNOWN = {
     "en": " There are none at any other time either: the equipment or variable may not exist under that name.",
 }
 
+NO_TELEMETRY = {
+    "es": "El equipo {activo} está en la planta, pero no tiene telemetría en vivo.",
+    "en": "{activo} is in the plant, but it has no live telemetry.",
+}
+
 
 # El modelo no eligio nada valido en ninguna ronda: no hay que echarle la culpa a la base.
 NOT_LOOKED = {
@@ -174,11 +179,24 @@ def missing_sources(state: ToolState) -> list[str]:
     return [name for name in state["needed"] if name not in asked]
 
 
+def _asset(result: dict[str, Any]) -> str:
+    """Como nombrar el equipo: con su codigo de la planta, si se sabe."""
+    code = (result.get("ficha") or {}).get("codigo")
+    return f"{code} ({result['activo']})" if code else result["activo"]
+
+
+def _no_data(result: dict[str, Any], language: str) -> str:
+    if result.get("motivo") == "equipo_de_la_planta_sin_telemetria":
+        return NO_TELEMETRY[language].format(activo=result["activo"])
+    text = NO_DATA[language].format(activo=_asset(result), variable=result["variable"], **result["periodo"])
+    return text + (UNKNOWN[language] if "disponibles" in result else "")
+
+
 def _describe(call: dict[str, Any]) -> str:
     """Texto de la cita de una consulta a la base."""
     r = call["result"]
     if call["tool"] == "consultar_telemetria":
-        text = f"{r['tabla']}: {r['variable']} de {r['activo']}, {r['periodo']['desde']} a {r['periodo']['hasta']}"
+        text = f"{r['tabla']}: {r['variable']} de {_asset(r)}, {r['periodo']['desde']} a {r['periodo']['hasta']}"
         return text if r["sin_datos"] else f"{text}; ultima medicion {r['ultimas'][0]['hora']}"
     if call["tool"] == "consultar_sql":
         return f"base de datos: {r['consulta']}"
@@ -342,9 +360,7 @@ def build_tool_graph(
         # Si lo unico que hay es "sin datos", lo dice el codigo y no depende del modelo.
         results = [i["data"]["result"] for i in items if i["kind"] == "data"]
         if len(results) == len(items) and all(r.get("sin_datos") for r in results):
-            answer = " ".join(
-                NO_DATA[language].format(activo=r["activo"], variable=r["variable"], **r["periodo"])
-                + (UNKNOWN[language] if "disponibles" in r else "") for r in results)
+            answer = " ".join(_no_data(r, language) for r in results)
             def names(group):
                 return [f"{c['tool']} {json.dumps(c['args'], ensure_ascii=False)}" for c in group]
 

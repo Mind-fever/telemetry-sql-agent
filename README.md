@@ -54,7 +54,7 @@ flowchart LR
 | Main set: data, manuals, malicious requests and questions with no answer | 43 of 43 |
 | Same set, same day, in LangSmith | 42 of 43 |
 | Held-out set, run only once | 8 of 8 |
-| Automated tests | 438, on every pull request |
+| Automated tests | 458, on every pull request |
 
 The first three were measured in October 2026, with `gemini-3.5-flash-lite`. Details (in Spanish) in the [results](eval/results/latest.md).
 
