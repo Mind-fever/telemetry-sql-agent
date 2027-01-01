@@ -5,7 +5,7 @@ AgentResponse es el contrato descrito en specs/001-agente-sql-telemetria/contrac
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
 from pydantic import BaseModel, Field
 
@@ -41,16 +41,36 @@ class Source(BaseModel):
     texto: str
 
 
-class ToolSynthesis(BaseModel):
-    """Salida de la sintesis en el modo con herramientas."""
+class AskedItem(BaseModel):
+    """Un dato que pide la pregunta, y si la evidencia lo trae."""
 
-    answered: Literal["todo", "parte", "nada"] = Field(
-        description="Cuanto de lo que se pregunta esta en la evidencia. nada: no esta el dato pedido, aunque haya algo relacionado")
-    missing: str = Field(default="", description="Que dato pedido no esta en la evidencia. Vacio si answered es todo")
+    what: str = Field(description="El dato pedido, en pocas palabras y en el idioma de la pregunta")
+    closest: str = Field(description="Lo mas parecido que trae la evidencia y que es exactamente, segun significado_de_columnas o el "
+                                     "texto del manual. Vacio si no hay nada parecido")
+    status: Literal["esta", "hay_que_calcularlo", "no_esta"] = Field(
+        description="esta: closest es ese mismo dato, no uno parecido. hay_que_calcularlo: la evidencia trae los valores, pero no el resultado de la cuenta que se pide")
+
+
+class ToolSynthesis(BaseModel):
+    """Salida de la sintesis en el modo con herramientas. Cuanto se respondio lo deduce el codigo, no el modelo."""
+
+    # Sin razonar antes, el modelo toma un dato parecido por el pedido: el tecnico asignado por "quien la autorizo" (P-39).
+    reasoning_effort: ClassVar[str] = "medium"
+
+    asked: list[AskedItem] = Field(
+        description="Cada dato que PIDE la pregunta, uno por uno. No agregues datos relacionados que no se pidieron")
     answer: str = Field(description="Respuesta final, en el idioma de la pregunta, basada solo en la evidencia")
     used_evidence: list[int] = Field(
         default_factory=list, description="Numeros de TODAS las evidencias que respaldan la respuesta"
     )
+
+    @property
+    def answered(self) -> Literal["todo", "parte", "nada"]:
+        found = [i.status == "esta" for i in self.asked] or [bool(self.used_evidence)]
+        return "todo" if all(found) else "parte" if any(found) else "nada"
+
+    def pending(self, *status: str) -> str:
+        return "; ".join(i.what.strip() for i in self.asked if i.status in status)
 
 
 class ToolCall(BaseModel):

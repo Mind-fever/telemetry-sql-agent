@@ -60,7 +60,10 @@ class GeminiLLM:
         return _content_to_text(reply.content).strip()
 
     def structured(self, system: str, user: str, schema: type[T]) -> T:
-        result = self._chat.with_structured_output(schema).invoke(self._messages(system, user))
+        chat = self._chat
+        if effort := getattr(schema, "reasoning_effort", None):  # cada paso dice en su esquema si necesita razonar
+            chat = chat.model_copy(update={"reasoning_effort": effort})
+        result = chat.with_structured_output(schema).invoke(self._messages(system, user))
         if isinstance(result, dict):
             return schema(**result)
         return result  # type: ignore[return-value]

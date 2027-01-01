@@ -89,6 +89,15 @@ def build_schema_context(allowed: tuple[str, ...] = ALLOWED_TABLES) -> str:
     return "\n".join(lines).strip()
 
 
+@lru_cache(maxsize=1)
+def column_comments() -> dict[tuple[str, str], str]:
+    """Que significa cada columna, segun los COMMENT ON de la base: {(tabla, columna): texto}."""
+    with connect_readonly() as conn:
+        rows = conn.execute(_COLUMNS_SQL, (list(ALLOWED_TABLES),)).fetchall()
+        conn.rollback()
+    return {(table, column): comment for table, column, _, comment, _ in rows if comment}
+
+
 def data_period() -> str:
     """Periodo que cubren los datos, como 'AAAA-MM-DD a AAAA-MM-DD' (primera y ultima lectura).
 

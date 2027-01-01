@@ -26,7 +26,7 @@ from .errors import quota_scope
 from .llm import LLM
 from .numbers import unsupported_numbers
 from .models import AgentResponse, DataSource, Source, ToolCall, ToolDecision, ToolSynthesis
-from .prompts import CHOOSE_SYSTEM, CHOOSE_USER, NUMBERS_FEEDBACK, TOOL_SYNTH_SYSTEM, TOOL_SYNTH_USER
+from .prompts import CALC_FEEDBACK, CHOOSE_SYSTEM, CHOOSE_USER, NUMBERS_FEEDBACK, TOOL_SYNTH_SYSTEM, TOOL_SYNTH_USER
 from .tools import Tool, ToolError, calendar, call_tool, describe_dates, describe_guide, mentions_data, plant_today
 
 NO_DATA = {
@@ -86,6 +86,8 @@ class ToolState(TypedDict, total=False):
     refused: bool
     used: list[dict[str, Any]]  # evidencia citada
     missing: str
+    calculate: bool  # falta una cuenta: se vuelve a elegir
+    recalculated: bool  # ya se pidio una vez
     unverified: list[str]
     retry_error: str | None
     auto_cited: bool
@@ -95,7 +97,7 @@ class ToolState(TypedDict, total=False):
 _RESET: dict[str, Any] = {
     "language": "es", "round": 0, "action": "", "direct_reply": None, "pending": [], "keep_going": False,
     "feedback": None, "needed": [], "challenged": False, "decisions": [], "tool_calls": [], "answer": "", "grounded": True, "refused": False,
-    "used": [], "missing": "", "unverified": [], "retry_error": None, "auto_cited": False, "error": None,
+    "used": [], "missing": "", "calculate": False, "recalculated": False, "unverified": [], "retry_error": None, "auto_cited": False, "error": None,
 }
 
 
@@ -229,7 +231,7 @@ def build_tool_graph(
             ), decision_type)
         except ValueError as exc:  # el modelo no respeto el formato: puede corregirlo en otra ronda
             reason = f"La decision no tenia el formato pedido: {str(exc)[:200]}"
-            return {"round": round_, "action": "invalida", "pending": [], "feedback": reason,
+            return {"round": round_, "action": "invalida", "pending": [], "feedback": reason, "calculate": False,
                     "decisions": [*state["decisions"], {"round": round_, "action": "invalida", "reason": reason, "tools": []}]}
         except Exception as exc:  # noqa: BLE001
             return {"error": fail_text(exc)}
@@ -267,7 +269,7 @@ def build_tool_graph(
                   "tools": [p["tool"] for p in pending], "calls": chosen}
         return {
             "round": round_, "action": action, "language": d.language, "pending": pending, "feedback": feedback,
-            "needed": needed, "challenged": challenged,
+            "needed": needed, "challenged": challenged, "calculate": False,
             "direct_reply": (d.direct_reply or "").strip() or None, "keep_going": d.need_results_first,
             "decisions": [*state["decisions"], record],
         }
@@ -360,11 +362,17 @@ def build_tool_graph(
                                       failed="\n".join(failed) or "(ninguna)")
         # La cantidad de filas tambien es un dato: "los tecnicos son 5".
         counts = [len(i["data"]["result"].get("filas", [])) for i in items if i["kind"] == "data"]
-        known = "\n".join([state["question"], history, evidence, clock(), *map(str, counts)])
+        # La explicacion de las columnas trae ejemplos con numeros: no cuentan como evidencia.
+        facts = format_evidence([i if i["kind"] == "doc" else {**i, "data": {**i["data"], "result": {
+            k: v for k, v in i["data"]["result"].items() if k != "significado_de_columnas"}}} for i in items])
+        known = "\n".join([state["question"], history, facts, clock(), *map(str, counts)])
         try:
             out = llm.structured(TOOL_SYNTH_SYSTEM, user, ToolSynthesis)
         except Exception as exc:  # noqa: BLE001
             return {"error": fail_text(exc)}
+        what = out.pending("hay_que_calcularlo")
+        if what and "consultar_sql" in by_name and not state["recalculated"] and state["round"] < max_rounds:
+            return {"calculate": True, "recalculated": True, "feedback": CALC_FEEDBACK.format(what=what)}
         unverified = unsupported_numbers(out.answer, known)
         retry_error = None
         if unverified:  # una sola oportunidad de corregirse
@@ -381,7 +389,7 @@ def build_tool_graph(
             used = items  # el modelo se olvido de citar: se cita todo lo que tuvo a la vista y se avisa
         answer = out.answer + (UNVERIFIED[language].format(what=", ".join(unverified)) if unverified else "")
         return {"answer": answer, "grounded": answered and not unverified, "used": used, "auto_cited": auto,
-                "missing": "" if out.answered == "todo" else out.missing.strip(), "unverified": unverified, "retry_error": retry_error,
+                "missing": out.pending("hay_que_calcularlo", "no_esta"), "unverified": unverified, "retry_error": retry_error,
                 "history": with_history(state, answer, ";\n".join(q["consulta"] for q in sql_results(used, state["tool_calls"])))}
 
     def fail(state: ToolState) -> dict:
@@ -400,7 +408,8 @@ def build_tool_graph(
     g.add_conditional_edges("choose", after_choose, ["fail", "reply_direct", "execute", "synthesize", "choose"])
     g.add_edge("reply_direct", END)
     g.add_conditional_edges("execute", after_execute, ["fail", "choose", "synthesize", END])
-    g.add_conditional_edges("synthesize", lambda s: "fail" if s.get("error") else END, ["fail", END])
+    g.add_conditional_edges("synthesize", lambda s: "fail" if s.get("error") else "choose" if s.get("calculate") else END,
+                            ["fail", "choose", END])
     g.add_edge("fail", END)
     return g.compile(checkpointer=checkpointer or MemorySaver())
 

@@ -40,7 +40,7 @@ def decide(action="consultar", **kw):
 
 
 def synth(*used, answer="ok", grounded=True):
-    return {"answer": answer, "answered": "todo" if grounded else "nada", "used_evidence": list(used)}
+    return {"answer": answer, "asked": [{"what": "el dato", "closest": "x", "status": "esta" if grounded else "no_esta"}], "used_evidence": list(used)}
 
 
 def ask(script, tools=None, question="¿?"):
@@ -504,14 +504,16 @@ def test_mcp_reports_errors_without_leaking_connection_details():
 
 
 # ------------------------------------------------------------------ spec 004
-def full(answered="todo", missing="", answer="ok", used=(1,)):
-    return {"answered": answered, "missing": missing, "answer": answer, "used_evidence": list(used)}
+def full(*status, answer="ok", used=(1,)):
+    asked = [{"what": f"dato {i}", "closest": "x", "status": s} for i, s in enumerate(status or ["esta"], start=1)]
+    return {"asked": asked, "answer": answer, "used_evidence": list(used)}
 
 
-@pytest.mark.parametrize("answered,missing,grounded,shown,cited", [
-    ("todo", "", True, None, 1), ("parte", "el costo", True, "el costo", 1), ("nada", "el costo", False, "el costo", 0)])
-def test_backing_comes_from_what_was_answered(answered, missing, grounded, shown, cited):
-    res, _ = ask([decide(consultar_dato=[DATO]), full(answered, missing)])
+@pytest.mark.parametrize("status,grounded,shown,cited", [
+    (["esta"], True, None, 1), (["esta", "no_esta"], True, "dato 2", 1), (["no_esta"], False, "dato 1", 0),
+    (["no_esta", "no_esta"], False, "dato 1; dato 2", 0), (["hay_que_calcularlo"], False, "dato 1", 0)])
+def test_backing_comes_from_what_was_answered(status, grounded, shown, cited):
+    res, _ = ask([decide(consultar_dato=[DATO]), full(*status)])  # sin SQL no hay con que calcular: falta
     assert (res.grounded, res.missing, len(res.data_sources)) == (grounded, shown, cited)
 
 
@@ -559,3 +561,16 @@ def test_weeks_start_on_monday():
     text = tools_module.calendar(date(2026, 9, 30))
     assert "esta semana: desde 2026-09-28 incluido hasta 2026-10-05" in text
     assert "la semana pasada: desde 2026-09-21 incluido hasta 2026-09-28" in text
+
+
+def test_a_missing_calculation_is_asked_once_and_then_answered(sql):
+    res, llm = ask([decide(consultar_sql=[{"consulta": "select 29 as a, 14 as b"}]), full("hay_que_calcularlo", answer="29 y 14"),
+                    decide(consultar_sql=[{"consulta": "select 29 - 14 as diferencia"}]), full("esta", answer="ok", used=(1, 2))], [sql_tool(False)])
+    assert res.answer == "ok" and res.grounded and res.missing is None and len(res.tool_calls) == 2
+    assert "falta calcular esto: dato 1" in llm.calls[2]["user"]
+
+
+def test_if_the_calculation_never_arrives_it_says_so_and_does_not_loop(sql):
+    res, llm = ask([decide(consultar_sql=[{"consulta": "select 29 as a"}]), full("hay_que_calcularlo"),
+                    decide("evidencia_suficiente"), full("hay_que_calcularlo")], [sql_tool(False)])
+    assert len(llm.calls) == 4 and not res.grounded and res.missing == "dato 1"

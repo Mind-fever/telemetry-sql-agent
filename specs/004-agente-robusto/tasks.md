@@ -9,12 +9,15 @@ Los commits los hace el autor. Todo se programa y se prueba con el modelo simula
 - [x] T005 Errores con código (6), total de filas (7), seguimiento (8), funciones permitidas (12) y tamaños (13).
 - [x] T006 Respuestas guardadas y tope por sesión (5), textos de la pantalla (9).
 - [x] T007a Tildes en los PDF: mismo texto y mismas páginas.
-- [ ] T007b Cargarlos en la base local y rehacer `db/dump/`, que todavía tiene el texto sin tildes. Usa embeddings: avisar antes.
+- [x] T007b Cargarlos en la base local y rehacer `db/dump/`, que todavía tiene el texto sin tildes. Usa embeddings: avisar antes.
 - [x] T008a CI escrita y probada en esta PC: copia limpia, base nueva, 212 pruebas. En GitHub pasa desde el commit `e3781e7`.
 - [x] T008b A cargo del autor: `master` protegida. *Push protection* la prende el autor en GitHub y no se pudo comprobar desde acá.
 - [x] T008c repeticiones en la evaluación (10).
 - [x] T009 Todas las pruebas y revisión independiente: 11 hallazgos y 2 detalles corregidos. Los que quedaron por decisión son P-31 y P-32.
 - [x] T009b Casos nuevos (24 y 24 sellados), criterios para aprobar y avisos de números en el informe. Sin llamadas a Gemini.
+- [x] T010a Primera tanda: sin fallas graves, no cumple el criterio 3. Corregido (P-38).
+- [x] T010c Segunda tanda: 26 de 27, con una falla grave. No cumple.
+- [ ] T010d Resolver P-39 antes de volver a medir. Después, preguntas nuevas de ese tipo: las de `parecidos.py` y `nuevos_004f` ya se usaron para corregir.
 - [ ] T010 Medición con Gemini: avisar antes cuántas llamadas. Casos, orden y criterios en la spec, "Cómo se mide y qué alcanza".
 - [ ] T010b Guardar las respuestas de los ejemplos con `scripts/build_examples.py`, con el código ya definitivo.
 - [ ] T011 Si aprueba: herramientas como único modo y se borra el otro (4). README y resultados.

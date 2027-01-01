@@ -90,3 +90,38 @@ Las clasifica quien mide, leyendo cada respuesta, y se informan todas con su tex
 **Si no se cumple:** se corrige la causa, no el caso, y se vuelve a medir con preguntas nuevas del mismo tipo. El modo anterior no se borra mientras tanto.
 
 **Qué no demuestra:** con 24 casos, aprobar todos solo permite decir, con 95 % de confianza, que acierta más del 88 % de preguntas parecidas.
+
+### Primera tanda, 1/1/2027: no cumple
+
+`medicion/tanda-1.jsonl`, 154 llamadas. **Ninguna falla grave.** `nuevos_004e`: 23 de 24. `nuevos_004`: 10 de 11 casos con 3 de 3. No se cumple el criterio 3, así que se
+corrige y se mide otra vez. Los 70 de siempre no se corrieron: habría que repetirlos con el código corregido.
+
+| Falla | Qué pasó | Tipo |
+|---|---|---|
+| `e-cuenta-02` | Preguntaban cuántas alarmas más tuvo un área que otra. Dio los dos números correctos y no la diferencia | Leve |
+| `d-noev-01`, 2 de 3 | Preguntaban cuánto costó una reparación. Contó la reparación y dijo que el costo no figura, pero la respuesta quedó marcada con respaldo | Leve |
+
+**Causa común:** el modelo resumía en una palabra si había respondido todo, parte o nada. **Corrección (P-38):** lista cada dato pedido y dice si está, si no está o si falta
+calcularlo. El resto lo deduce el código. Si falta una cuenta, vuelve una vez a la base para hacerla.
+
+**Segunda medición, escrita antes de correrla.** `nuevos_004f.jsonl`, 9 preguntas nuevas de esos dos tipos y de respuesta parcial, 3 veces cada una: se pide 3 de 3 en todas. Después
+`nuevos_004` 3 veces y los 70 de siempre, con los criterios de arriba. `nuevos_004e` se repite con el código final para ver que nada se rompió: ya no cuenta como nuevo.
+
+### Segunda tanda, 1/1/2027: no cumple
+
+`medicion/tanda-2.jsonl`, 81 llamadas: 26 de 27. Las diferencias y las respuestas parciales, 3 de 3 en todas. **`g-noev-01` tuvo una falla grave en 1 de 3:** ante "¿quién autorizó la
+orden?" contestó con el técnico asignado, como si la hubiera autorizado. No se siguió con el resto de la medición.
+
+Para estudiarla está `eval/parecidos.py`: deja fija la consulta a la base y prueba solo el paso que redacta. Tiene 8 preguntas cuyo dato no existe pero hay uno parecido, y 5 de control
+cuyo dato sí está.
+
+| Versión | Dato inexistente, bien respondido | Control |
+|---|---|---|
+| Antes (5 preguntas, 3 vueltas) | 6 de 15 | 9 de 9 |
+| Con el significado de cada columna en la evidencia (2 vueltas) | 8 de 16 | 10 de 10 |
+| Además, razonando antes de redactar (2 vueltas) | 12 de 16 | 10 de 10 |
+
+De las 4 que quedan, 2 son graves ("la pidió Paula Acosta", "el jefe es Nicolas Gimenez") y 2 no afirman nada falso, pero no aclaran que el dato pedido no está. Cada una de las dos graves
+salió bien en la otra vuelta. **Mejoró y no está resuelto (P-39).** Son pocas repeticiones: sirven para elegir el camino, no para dar un porcentaje.
+
+Se probó también, sin dejarlo en el código, que el modelo dijera al elegir la consulta si el dato existe: falló en 5 de 8 preguntas.
