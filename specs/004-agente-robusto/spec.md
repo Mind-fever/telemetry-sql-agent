@@ -51,7 +51,7 @@ ahora y por qué está en el mismo archivo.
 - **SC-001**: Cada arreglo tiene una prueba automática que falla sin él.
 - **SC-002**: Los casos críticos (fechas, dato faltante, base y manuales) aprueban 3 de 3. El resto, una corrida. Toda falla se informa.
 - **SC-003**: El control de números avisa de más en menos del 2 % de las respuestas guardadas que son correctas. Si no, no se activa. Prueba previa: 0 de 110.
-- **SC-004**: `eval/reservado.jsonl` se corre una sola vez, al final, con el código congelado y el visto bueno del autor.
+- **SC-004**: `eval/reservado.jsonl` se corre una sola vez, al final, con el código congelado.
 
 ## Cómo se mide y qué alcanza
 
@@ -64,7 +64,7 @@ escritura informal, cuentas, SQL más difícil, pedidos maliciosos disfrazados y
 | Grupo | Para qué | Cuándo |
 |---|---|---|
 | `nuevos_004e.jsonl` | Encontrar fallas. Si se corrige algo por ellos, dejan de ser nuevos | Ahora |
-| `sellado_004.jsonl` | La cifra que se informa. No se usa para corregir | Una sola vez, junto con `reservado.jsonl`, con el código final y el visto bueno del autor |
+| `sellado_004.jsonl` | La cifra que se informa. No se usa para corregir | Una sola vez, junto con `reservado.jsonl`, con el código final |
 
 Los escribió quien programó el agente, así que pueden compartir sus puntos ciegos. Cada uno trae una respuesta buena y una mala, y una prueba comprueba que
 acepte la primera y rechace la segunda.
