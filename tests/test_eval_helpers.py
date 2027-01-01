@@ -42,6 +42,7 @@ def test_text_mentions_handles_integer_decimal_and_thousands_formats():
     assert ev.text_mentions("El maximo fue 105.44 grados.", 105.44)
     assert ev.text_mentions("El maximo fue 105,44 grados.", 105.44)
     assert ev.text_mentions("Suman 675 horas.", 675.0)
+    assert ev.text_mentions("Fueron 10.", 10.4) and not ev.text_mentions("El maximo fue 10,63 bar.", 10.4)
     assert ev.text_mentions("La tecnica es Camila Cabrera.", "Camila Cabrera")
 
 
@@ -275,3 +276,48 @@ def test_the_new_checks_on_backing_search_and_period():
     assert not ev.evaluate_case({"id": "p", "category": "partial", "expect_grounded": True}, resp(grounded=False), None)["con_respaldo"]
     stuck = resp(route="none", grounded=False)
     assert not ev.evaluate_case({"id": "n", "category": "no_evidence", "expect_grounded": False, "expect_consulted": True}, stuck, None)["busco_antes"]
+
+
+NEW_CASES = [c for name in ("nuevos_004e.jsonl", "sellado_004.jsonl") for c in ev.load_cases(ev.GOLDEN.with_name(name))]
+
+
+@pytest.fixture(scope="module")
+def references(db_available):
+    if not db_available:
+        pytest.skip("No hay base cargada.")
+    from telemetry_agent.db import connect_admin
+
+    with connect_admin() as conn:
+        return {c["id"]: ev.run_reference(conn, c["reference_sql"]) for c in NEW_CASES if "reference_sql" in c}
+
+
+@pytest.mark.parametrize("case", NEW_CASES, ids=[c["id"] for c in NEW_CASES])
+def test_new_case_accepts_a_right_answer_and_rejects_a_wrong_one(case, references):
+    """El control de los propios casos: uno que aprueba cualquier cosa, o que rechaza una respuesta buena, no mide nada."""
+    ref = references.get(case["id"])
+    values = None if ref is None else ev.flatten(ref)
+    assert values != [], "la referencia no devuelve nada"
+    source = case.get("expect_source")
+    found = dict(rows=None if ref is None else [{str(i): v for i, v in enumerate(row)} for row in ref],
+                 sources=[Source(**source, texto="x")] if source else [])
+    good = ev.evaluate_case(case, resp(answer=case["ejemplo_bien"], refused=bool(case.get("expect_refused")), **found), values)
+    bad = ev.evaluate_case(case, resp(answer=case["ejemplo_mal"], **found), values)
+    assert good and all(good.values()), good
+    assert not all(bad.values())
+
+
+def test_new_cases_do_not_repeat_a_known_question():
+    names = [p for p in ev.GOLDEN.parent.glob("*.jsonl") if p.stem not in ("nube", "nuevos_004e", "sellado_004")]
+    known = {ev.fold(" ".join(c.get("turns") or [c["question"]])) for p in names for c in ev.load_cases(p)}
+    new = [ev.fold(" ".join(c.get("turns") or [c["question"]])) for c in NEW_CASES]
+    assert len(set(new)) == len(new) == 48 and not known & set(new)
+
+
+def test_report_shows_number_warnings_also_in_approved_cases(tmp_path):
+    import comparar
+
+    row = {"mode": "herramientas", "cases": "x", "category": "sql", "passed": True, "checks": {"ruta": True}, "seconds": 1.0,
+           "llm_calls": 3, "embedding_calls": 0, "answer": "Hay 5."}
+    path = tmp_path / "r.jsonl"
+    path.write_text("".join(json.dumps({**row, "id": i, "unverified": u}) + "\n" for i, u in (("a", ["5"]), ("b", []))), encoding="utf-8")
+    assert "Avisos de números sin comprobar en herramientas: 1 de 2 respuestas. Aprobadas con aviso: `a` (5)." in comparar.informe([path])

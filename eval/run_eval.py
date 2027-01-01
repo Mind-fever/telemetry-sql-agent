@@ -102,7 +102,7 @@ def text_mentions(answer: str, value: Any) -> bool:
         forms |= {f.replace(".", ",") for f in forms}
         if num == int(num):
             forms |= {f"{int(num):,}".replace(",", "."), f"{int(num):,}"}
-        return any(re.search(rf"(?<![\d.,]){re.escape(f)}(?![\d])", low) for f in forms)
+        return any(re.search(rf"(?<![\d.,]){re.escape(f)}(?![.,]?\d)", low) for f in forms)
     return fold(value) in fold(answer)
 
 

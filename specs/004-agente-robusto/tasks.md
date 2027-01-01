@@ -14,9 +14,11 @@ Los commits los hace el autor. Todo se programa y se prueba con el modelo simula
 - [x] T008b A cargo del autor: `master` protegida. *Push protection* la prende el autor en GitHub y no se pudo comprobar desde acá.
 - [x] T008c repeticiones en la evaluación (10).
 - [x] T009 Todas las pruebas y revisión independiente: 11 hallazgos y 2 detalles corregidos. Los que quedaron por decisión son P-31 y P-32.
-- [ ] T010 Medición del lote con Gemini: avisar antes cuántas llamadas. Casos: los de siempre una vez y `nuevos_004.jsonl` 3 veces.
+- [x] T009b Casos nuevos (24 y 24 sellados), criterios para aprobar y avisos de números en el informe. Sin llamadas a Gemini.
+- [ ] T010 Medición con Gemini: avisar antes cuántas llamadas. Casos, orden y criterios en la spec, "Cómo se mide y qué alcanza".
 - [ ] T010b Guardar las respuestas de los ejemplos con `scripts/build_examples.py`, con el código ya definitivo.
 - [ ] T011 Si aprueba: herramientas como único modo y se borra el otro (4). README y resultados.
+- [ ] T011b Con el código final y el visto bueno del autor: `sellado_004.jsonl` y `reservado.jsonl`, una sola vez.
 - [ ] T012 A cargo del autor, antes de unir a `master`: cargar los manuales en Neon y comprobar los ejemplos (P-36). Pasos en `README.es.md`, "Publicar una versión nueva".
 
-Orden para medir: T007b, T010, T011, T010b y T012. Los ejemplos van después de T011 porque borrar el modo viejo cambia la huella del código.
+Orden para medir: T007b, T010, T011, T011b, T010b y T012. Los ejemplos van después de T011 porque borrar el modo viejo cambia la huella del código.

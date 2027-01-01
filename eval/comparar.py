@@ -169,6 +169,12 @@ def informe(paths: list[Path]) -> str:
                 always = sum(all(v) for v in repeated.values())
                 bad = ", ".join(f"`{k}` {sum(v)} de {len(v)}" for k, v in repeated.items() if not all(v))
                 out += [f"Repetidos en {m}: {always} de {len(repeated)} casos aprobaron siempre." + (f" No siempre: {bad}." if bad else ""), ""]
+        for m in modes:  # un aviso en una respuesta correcta es una falsa alarma, y el caso igual aprueba (SC-003 de la 004)
+            got = [r for r in rows if (r["cases"], r["mode"]) == (cases, m)]
+            warned = [r for r in got if r.get("unverified")]
+            if warned:
+                fine = ", ".join(f"`{r['id']}` ({', '.join(r['unverified'])})" for r in warned if r["passed"])
+                out += [f"Avisos de números sin comprobar en {m}: {len(warned)} de {len(got)} respuestas." + (f" Aprobadas con aviso: {fine}." if fine else ""), ""]
         failed = [r for r in rows if r["cases"] == cases and not r["passed"]]
         out += [f"- `{r['id']}` ({r['mode']}): falla {', '.join(k for k, v in r['checks'].items() if not v)}. "
                 f"Respuesta: {(r['answer'] or '')[:300]}" for r in failed] + [""]

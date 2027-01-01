@@ -10,7 +10,7 @@ van a programar y no repiten el análisis.
 - La evidencia va primero: si no se comprobó, dice "sin comprobar".
 - Al resolver uno, se mueve de tabla en el mismo cambio que trae el código.
 
-Actualizado: 31/12/2026.
+Actualizado: 1/1/2027.
 
 ## A resolver
 
@@ -67,3 +67,4 @@ P-04 depende de esa medición. En P-11 falta ver correr la CI en GitHub y proteg
 | P-34 | `pypdf`, y `pillow` y `orjson`, que llegan con otros paquetes, tenían fallas de seguridad conocidas | Se actualizaron `streamlit`, `reportlab`, `langsmith` y `pypdf`. Queda una de `pillow` sin arreglo publicado, en una función que el proyecto no usa: se exceptúa por su número en `ci.yml` | `pip-audit` y las 345 pruebas con las versiones nuevas |
 | P-35 | En dos tablas de los manuales las columnas se tocaban, y con `pypdf` 7 las celdas se leían pegadas ("sensor24 horas") | Los PDF se rehicieron con cada columna del ancho de su texto. `pypdf` 7 además deja cada fila en una línea, con la tarea junto a su frecuencia | Mismo texto y mismas páginas que antes. `test_chunking.py`. **Falta cargarlos con Gemini y medir** |
 | P-36 | Al publicar, la app iba a descartar los ejemplos guardados sin avisar: la base de la nube tiene el texto viejo de los manuales, que entra en la huella | Cargar los manuales en Neon antes de unir a `master`, y comprobarlo con `build_examples.py --check` contra esa base. Pasos en el README, "Publicar una versión nueva" | Con dos bases locales: con el volcado viejo la huella no coincide, y al recargar los manuales sí. **Falta hacerlo en Neon** |
+| P-37 | El evaluador daba por buena una respuesta equivocada con la misma parte entera: para 10,4 aceptaba "10,63" | No acepta un número seguido de más decimales | `test_eval_helpers.py`. Ninguna de las 365 comprobaciones guardadas que habían aprobado cambia |

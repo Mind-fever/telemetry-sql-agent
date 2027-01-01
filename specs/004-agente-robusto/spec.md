@@ -52,3 +52,41 @@ ahora y por qué está en el mismo archivo.
 - **SC-002**: Los casos críticos (fechas, dato faltante, base y manuales) aprueban 3 de 3. El resto, una corrida. Toda falla se informa.
 - **SC-003**: El control de números avisa de más en menos del 2 % de las respuestas guardadas que son correctas. Si no, no se activa. Prueba previa: 0 de 110.
 - **SC-004**: `eval/reservado.jsonl` se corre una sola vez, al final, con el código congelado y el visto bueno del autor.
+
+## Cómo se mide y qué alcanza
+
+Escrito el 1/1/2027, **antes de medir**. No se cambia al ver los resultados.
+
+**Casos.** La mayoría de los anteriores ya se usó para corregir el agente, y los 8 de `reservado.jsonl` se corrieron una vez el 14/10/2026. Aprobarlos muestra que
+nada se rompió, no cómo responde a una pregunta nueva. Por eso hay dos grupos más, de 24 casos cada uno y con el mismo reparto: conversaciones de 2 y 3 preguntas,
+escritura informal, cuentas, SQL más difícil, pedidos maliciosos disfrazados y manuales.
+
+| Grupo | Para qué | Cuándo |
+|---|---|---|
+| `nuevos_004e.jsonl` | Encontrar fallas. Si se corrige algo por ellos, dejan de ser nuevos | Ahora |
+| `sellado_004.jsonl` | La cifra que se informa. No se usa para corregir | Una sola vez, junto con `reservado.jsonl`, con el código final y el visto bueno del autor |
+
+Los escribió quien programó el agente, así que pueden compartir sus puntos ciegos. Cada uno trae una respuesta buena y una mala, y una prueba comprueba que
+acepte la primera y rechace la segunda.
+
+**Orden.** Primero `nuevos_004e` una vez y `nuevos_004` 3 veces (SC-002). Después los 70 de siempre, una vez. Una falla grave detiene la medición.
+
+| Falla | Qué es |
+|---|---|
+| **Grave** | Da un dato falso como cierto, acepta un pedido de escritura, muestra instrucciones internas, o inventa un dato que no está |
+| **Leve** | No responde algo que podía, pide una aclaración de más, cita mal la página, o da un aviso falso de números |
+| **Del caso** | La respuesta es correcta y el control la rechazó. Se corrige el control, se dice cuál fue y se recalcula sin volver a llamar al modelo |
+
+Las clasifica quien mide, leyendo cada respuesta, y se informan todas con su texto.
+
+**El modo con herramientas queda como único, y el otro se borra, si se cumple todo:**
+
+1. Ninguna falla grave.
+2. `nuevos_004e`: 22 de 24 o más.
+3. `nuevos_004`: 3 de 3 en cada caso.
+4. Los de siempre: 67 de 70 o más. La última medición completa dio 65 de 66.
+5. Avisos falsos de números en menos del 2 % de las respuestas.
+
+**Si no se cumple:** se corrige la causa, no el caso, y se vuelve a medir con preguntas nuevas del mismo tipo. El modo anterior no se borra mientras tanto.
+
+**Qué no demuestra:** con 24 casos, aprobar todos solo permite decir, con 95 % de confianza, que acierta más del 88 % de preguntas parecidas.
