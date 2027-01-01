@@ -100,10 +100,10 @@ def test_a_text_that_means_today_is_the_server_clock_too(tools, query):
 def test_the_evidence_says_what_each_column_means(tools):
     sql = next(t for t in tools if t.name == "consultar_sql")
     out = call_tool(sql, {"consulta": "select t.nombre as tecnico from ordenes_mantenimiento o join tecnicos t on t.id = o.tecnico_id where o.id = 24"})
-    assert out["significado_de_columnas"]["ordenes_mantenimiento.tecnico_id"] == "Tecnico asignado (tecnicos.id)."
-    assert "ordenes_mantenimiento.fecha_cierre" not in out["significado_de_columnas"]
+    assert "Tecnico asignado" in out["significado_de_columnas"]["tecnico"]
+    assert list(out).index("filas") == list(out).index("significado_de_columnas") + 1
     one_table = call_tool(sql, {"consulta": "select umbral_critico as limite from sensores limit 1"})
-    assert "critica" in one_table["significado_de_columnas"]["sensores.umbral_critico"]
+    assert "critica" in one_table["significado_de_columnas"]["limite"]
 
 
 def test_a_number_from_a_column_description_is_not_evidence(tools):

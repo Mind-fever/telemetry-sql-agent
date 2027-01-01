@@ -125,3 +125,23 @@ De las 4 que quedan, 2 son graves ("la pidió Paula Acosta", "el jefe es Nicolas
 salió bien en la otra vuelta. **Mejoró y no está resuelto (P-39).** Son pocas repeticiones: sirven para elegir el camino, no para dar un porcentaje.
 
 Se probó también, sin dejarlo en el código, que el modelo dijera al elegir la consulta si el dato existe: falló en 5 de 8 preguntas.
+
+### Corrección de P-39, 1/1/2027
+
+Dos causas encontradas leyendo lo que recibía el modelo: la fila decía `"tecnico": "Paula Acosta"` y el papel (*técnico asignado*) figuraba en otra parte, con el nombre de otra columna; y dos
+reglas de las instrucciones se contradecían. Ahora `sql_meaning.py` sigue cada columna del resultado hasta la base y pone qué es justo antes de las filas.
+
+| Prueba (98 llamadas) | Resultado |
+|---|---|
+| `parecidos.py`, las 8 preguntas de antes sin dato, 2 vueltas | 15 de 16 (antes 12) |
+| `parecidos.py`, 6 preguntas nuevas sin dato, 2 vueltas | 9 de 12. Dos son "¿qué proveedor la vendió?": la consulta fija llamaba `proveedor` al fabricante |
+| `parecidos.py`, 9 de control, 2 vueltas | 18 de 18 |
+| Agente completo, las 14 sin dato, 1 vuelta | 13 de 14 según el evaluador |
+
+**Leídas a mano, las 14 del agente completo son 11 buenas, 2 con una afirmación falsa y 1 caso mal hecho.** Las falsas salen de un manual: "soporta 105 °C", que es el umbral de alarma crítica, y
+"no se apaga solo", que el manual no dice y el evaluador no detectó. El caso mal hecho es "¿cuándo vence la orden 47?": la política da un plazo según la prioridad, y el agente no la buscó.
+
+Después se agregó que la frase del manual se copie tal cual y que no niegue lo que solo no figura. En 4 respuestas: "se apaga solo", 2 de 2; **"soporta", 1 de 2, sigue abierta.**
+
+**Próxima medición, escrita antes de correrla:** `nuevos_004g.jsonl` (8 preguntas sin dato pero con uno parecido y 3 de control, sin usar), 3 veces, 3 de 3 en todas. Si pasa, `nuevos_004f` y `nuevos_004`
+3 veces, los 70 de siempre y `nuevos_004e`. Las respuestas a datos que no existen se leen a mano: el evaluador no ve una afirmación falsa de más.

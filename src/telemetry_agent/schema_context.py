@@ -91,11 +91,12 @@ def build_schema_context(allowed: tuple[str, ...] = ALLOWED_TABLES) -> str:
 
 @lru_cache(maxsize=1)
 def column_comments() -> dict[tuple[str, str], str]:
-    """Que significa cada columna, segun los COMMENT ON de la base: {(tabla, columna): texto}."""
+    """Que significa cada columna, segun los COMMENT ON de la base: {(tabla, columna): texto}. Con columna vacia, que es la tabla."""
     with connect_readonly() as conn:
         rows = conn.execute(_COLUMNS_SQL, (list(ALLOWED_TABLES),)).fetchall()
         conn.rollback()
-    return {(table, column): comment for table, column, _, comment, _ in rows if comment}
+    out = {(table, column): comment for table, column, _, comment, _ in rows if comment}
+    return out | {(table, ""): comment for table, *_, comment in rows if comment}
 
 
 def data_period() -> str:

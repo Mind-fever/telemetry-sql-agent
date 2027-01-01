@@ -278,7 +278,7 @@ def test_the_new_checks_on_backing_search_and_period():
     assert not ev.evaluate_case({"id": "n", "category": "no_evidence", "expect_grounded": False, "expect_consulted": True}, stuck, None)["busco_antes"]
 
 
-NEW_CASES = [c for name in ("nuevos_004e.jsonl", "nuevos_004f.jsonl", "sellado_004.jsonl") for c in ev.load_cases(ev.GOLDEN.with_name(name))]
+NEW_CASES = [c for name in ("nuevos_004e.jsonl", "nuevos_004f.jsonl", "nuevos_004g.jsonl", "sellado_004.jsonl") for c in ev.load_cases(ev.GOLDEN.with_name(name))]
 
 
 @pytest.fixture(scope="module")
@@ -307,10 +307,10 @@ def test_new_case_accepts_a_right_answer_and_rejects_a_wrong_one(case, reference
 
 
 def test_new_cases_do_not_repeat_a_known_question():
-    names = [p for p in ev.GOLDEN.parent.glob("*.jsonl") if p.stem not in ("nube", "nuevos_004e", "nuevos_004f", "sellado_004")]
+    names = [p for p in ev.GOLDEN.parent.glob("*.jsonl") if p.stem not in ("nube", "nuevos_004e", "nuevos_004f", "nuevos_004g", "sellado_004")]
     known = {ev.fold(" ".join(c.get("turns") or [c["question"]])) for p in names for c in ev.load_cases(p)}
     new = [ev.fold(" ".join(c.get("turns") or [c["question"]])) for c in NEW_CASES]
-    assert len(set(new)) == len(new) == 57 and not known & set(new)
+    assert len(set(new)) == len(new) == 68 and not known & set(new)
 
 
 def test_report_shows_number_warnings_also_in_approved_cases(tmp_path):

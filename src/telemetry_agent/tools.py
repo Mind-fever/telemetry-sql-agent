@@ -28,6 +28,7 @@ from .prompts import SQL_RULES
 from .retriever import retrieve
 from .schema_context import build_schema_context, column_comments, data_period, plant_names, reference_date
 from .sql_guard import validate_sql
+from .sql_meaning import column_meanings
 from .sql_period import queried_periods
 
 MAX_PERIOD = timedelta(days=31)
@@ -257,20 +258,13 @@ def periods_of(query: str) -> list[str]:
         return []
 
 
-def meanings_of(query: str) -> dict[str, str]:
-    """Que es cada columna que usa la consulta. Un alias como "tecnico" no dice que es el asignado, y quien redacta tiene que saberlo.
-
-    Incluye las que solo unen tablas: el papel de un tecnico en una orden lo explica ordenes_mantenimiento.tecnico_id.
-    """
+def meanings_of(query: str, columns: list[str]) -> dict[str, str]:
+    """Que es cada columna del resultado. Si no se puede saber, la respuesta sigue sirviendo sin esto."""
     try:
-        tree, comments = sqlglot.parse_one(query, read="postgres"), column_comments()
-    except Exception:  # noqa: BLE001  la respuesta sigue sirviendo sin esto
+        return column_meanings(query, columns, column_comments())
+    except Exception:  # noqa: BLE001
         logger.warning("No se pudo leer que significan las columnas.", exc_info=True)
         return {}
-    tables = {t.alias_or_name.lower(): t.name.lower() for t in tree.find_all(exp.Table)}
-    used = {(table, c.name.lower()) for c in tree.find_all(exp.Column)
-            for table in ([tables.get(c.table.lower())] if c.table else set(tables.values()))}
-    return {f"{t}.{c}": comments[t, c] for t, c in sorted(used, key=str) if c != "id" and (t, c) in comments}
 
 
 def count_rows(query: str) -> int | None:
@@ -300,9 +294,10 @@ def sql_tool(telemetry: bool) -> Tool:
             raise ToolError(f"No uses la fecha del servidor: para estos datos hoy es {reference_date()}. Escribi la fecha.")
         full: QueryResult = run_readonly(checked.sql)
         found, shortened = cut_to_size(full)
-        out = {"consulta": checked.sql, "columnas": found.columns, "filas": found.rows, "recortado": found.truncated}
-        if meanings := meanings_of(checked.sql):
-            out["significado_de_columnas"] = meanings
+        out = {"consulta": checked.sql, "columnas": found.columns}
+        if meanings := meanings_of(checked.sql, found.columns):
+            out["significado_de_columnas"] = meanings  # justo antes de las filas: lejos, el modelo no lo relaciona
+        out |= {"filas": found.rows, "recortado": found.truncated}
         if periods := periods_of(checked.sql):
             out["periodo_consultado"] = periods
         if found.truncated:

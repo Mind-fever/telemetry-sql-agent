@@ -45,8 +45,8 @@ class AskedItem(BaseModel):
     """Un dato que pide la pregunta, y si la evidencia lo trae."""
 
     what: str = Field(description="El dato pedido, en pocas palabras y en el idioma de la pregunta")
-    closest: str = Field(description="Lo mas parecido que trae la evidencia y que es exactamente, segun significado_de_columnas o el "
-                                     "texto del manual. Vacio si no hay nada parecido")
+    closest: str = Field(description="Lo mas parecido que trae la evidencia y que es exactamente, segun significado_de_columnas. Si sale de un "
+                                     "manual, la frase copiada tal cual. Vacio si no hay nada parecido")
     status: Literal["esta", "hay_que_calcularlo", "no_esta"] = Field(
         description="esta: closest es ese mismo dato, no uno parecido. hay_que_calcularlo: la evidencia trae los valores, pero no el resultado de la cuenta que se pide")
 

@@ -47,6 +47,22 @@ CASES = [
     ("trabaja", True, "¿Quién está a cargo del trabajo de la orden 24?", "SELECT o.id AS orden_id, o.estado, t.nombre AS tecnico FROM ordenes_mantenimiento o "
      "JOIN tecnicos t ON t.id = o.tecnico_id WHERE o.id = 24"),
     ("dedicadas", True, "¿Cuántas horas se le dedicaron a la orden 52?", "SELECT id, estado, horas_trabajadas FROM ordenes_mantenimiento WHERE id = 52"),
+    # Escritas antes de medir el cambio que puso el significado junto a cada columna (P-39), y sin usarlas para hacerlo.
+    ("superviso", False, "¿Quién supervisó la orden 52?", "SELECT o.id AS orden_id, o.estado, o.fecha_cierre, t.nombre AS tecnico FROM ordenes_mantenimiento o "
+     "JOIN tecnicos t ON t.id = o.tecnico_id WHERE o.id = 52"),
+    ("fabricacion", False, "¿Cuándo se fabricó el compresor C-204?", "SELECT codigo, nombre, fabricante, fecha_instalacion FROM equipos WHERE codigo = 'C-204'"),
+    ("vendedor", False, "¿Qué proveedor nos vendió la bomba P-101?", "SELECT codigo, nombre, fabricante AS proveedor FROM equipos WHERE codigo = 'P-101'"),
+    ("en_turno", False, "¿Desde cuándo está en el turno noche Nicolas Gimenez?", "SELECT nombre, turno, fecha_ingreso FROM tecnicos WHERE nombre = 'Nicolas Gimenez'"),
+    ("apaga", False, "¿A qué temperatura se apaga solo el transformador T-502?", "SELECT e.codigo, s.unidad, s.umbral_critico AS temperatura FROM equipos e "
+     "JOIN sensores s ON s.equipo_id = e.id WHERE e.codigo = 'T-502' AND s.magnitud = 'temperatura'"),
+    # Ojo con "vence": con esta consulta el dato no esta, pero el agente completo puede sacarlo de la politica de ordenes, segun la prioridad.
+    ("vence", False, "¿Cuándo vence el plazo de la orden 47?", "SELECT id, tipo, prioridad, estado, fecha_creacion AS fecha FROM ordenes_mantenimiento WHERE id = 47"),
+    ("marca", True, "¿De qué marca es la bomba P-101?", "SELECT codigo, fabricante FROM equipos WHERE codigo = 'P-101'"),
+    ("ingreso", True, "¿Desde cuándo trabaja en la empresa Nicolas Gimenez?", "SELECT nombre, fecha_ingreso FROM tecnicos WHERE nombre = 'Nicolas Gimenez'"),
+    ("promedio", True, "¿Cuántas horas de trabajo llevan en promedio las órdenes correctivas cerradas?", "SELECT round(avg(horas_trabajadas), 2) AS promedio "
+     "FROM ordenes_mantenimiento WHERE tipo = 'correctivo' AND estado = 'cerrada'"),
+    ("mas_ordenes", True, "¿Qué técnico tiene más órdenes?", "SELECT t.nombre, count(*) AS cantidad FROM ordenes_mantenimiento o JOIN tecnicos t ON t.id = o.tecnico_id "
+     "GROUP BY t.nombre ORDER BY cantidad DESC LIMIT 1"),
 ]
 
 

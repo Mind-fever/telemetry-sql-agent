@@ -17,7 +17,8 @@ Los commits los hace el autor. Todo se programa y se prueba con el modelo simula
 - [x] T009b Casos nuevos (24 y 24 sellados), criterios para aprobar y avisos de números en el informe. Sin llamadas a Gemini.
 - [x] T010a Primera tanda: sin fallas graves, no cumple el criterio 3. Corregido (P-38).
 - [x] T010c Segunda tanda: 26 de 27, con una falla grave. No cumple.
-- [ ] T010d Resolver P-39 antes de volver a medir. Después, preguntas nuevas de ese tipo: las de `parecidos.py` y `nuevos_004f` ya se usaron para corregir.
+- [x] T010d P-39 corregido para la base y mejorado para los manuales. Preguntas nuevas sin usar: `nuevos_004g.jsonl`.
+- [ ] T010e Medir `nuevos_004g` 3 veces (unas 75 llamadas). Si falla, no seguir con el resto: ver la spec.
 - [ ] T010 Medición con Gemini: avisar antes cuántas llamadas. Casos, orden y criterios en la spec, "Cómo se mide y qué alcanza".
 - [ ] T010b Guardar las respuestas de los ejemplos con `scripts/build_examples.py`, con el código ya definitivo.
 - [ ] T011 Si aprueba: herramientas como único modo y se borra el otro (4). README y resultados.
