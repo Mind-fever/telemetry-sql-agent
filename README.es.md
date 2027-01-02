@@ -54,7 +54,7 @@ flowchart LR
 | Conjunto principal: datos, manuales, pedidos maliciosos y preguntas sin respuesta | 43 de 43 |
 | El mismo conjunto, el mismo día, en LangSmith | 42 de 43 |
 | Conjunto reservado, corrido una sola vez | 8 de 8 |
-| Pruebas automáticas | 458, en cada pull request |
+| Pruebas automáticas | 460, en cada pull request |
 
 Las tres primeras se midieron en octubre de 2026, con `gemini-3.5-flash-lite`. Detalle en [resultados](eval/results/latest.md).
 

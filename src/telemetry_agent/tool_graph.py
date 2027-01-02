@@ -27,7 +27,7 @@ from .llm import LLM
 from .numbers import unsupported_numbers
 from .models import AgentResponse, DataSource, Source, ToolCall, ToolDecision, ToolSynthesis
 from .prompts import CALC_FEEDBACK, CHOOSE_SYSTEM, CHOOSE_USER, NUMBERS_FEEDBACK, TOOL_SYNTH_SYSTEM, TOOL_SYNTH_USER
-from .tools import Tool, ToolError, calendar, call_tool, describe_dates, describe_guide, mentions_data, plant_today
+from .tools import NO_CONNECTION, Tool, ToolError, calendar, call_tool, describe_dates, describe_guide, mentions_data, plant_today
 
 NO_DATA = {
     "es": "No hay mediciones de {variable} del equipo {activo} entre {desde} y {hasta}.",
@@ -352,7 +352,9 @@ def build_tool_graph(
                 answer = NOT_LOOKED[language]
                 return {"answer": answer, "grounded": False, "history": with_history(state, answer)}
             only_docs = {c["tool"] for c in state["tool_calls"]} == {"buscar_manuales"}
-            answer = message("no_docs" if only_docs else "sql_failed", language)
+            # La ultima llamada: si al final se pudo conectar, el problema fue otro.
+            down = state["tool_calls"][-1]["error"] == NO_CONNECTION
+            answer = message("no_connection" if down else "no_docs" if only_docs else "sql_failed", language)
             return {"answer": answer, "grounded": False, "history": with_history(state, answer)}
 
         lost, maybe = split_failures(state["tool_calls"])

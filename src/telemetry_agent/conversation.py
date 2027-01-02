@@ -17,6 +17,10 @@ MESSAGES = {
         "es": "No pude obtener ese dato de la base de datos. Probá reformular la pregunta.",
         "en": "I couldn't get that data from the database. Try rephrasing the question.",
     },
+    "no_connection": {
+        "es": "La base de datos no responde, así que no pude consultar ese dato. Probá de nuevo en unos minutos.",
+        "en": "The database is not responding, so I couldn't look that up. Please try again in a few minutes.",
+    },
     "none": {
         "es": "Hola, soy el asistente de la planta. Puedo responder sobre equipos, alarmas y órdenes de mantenimiento, y sobre los manuales y procedimientos.",
         "en": "Hi, I'm the plant assistant. I can answer about equipment, alarms and maintenance orders, and about the manuals and procedures.",

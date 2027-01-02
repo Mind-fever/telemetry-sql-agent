@@ -118,6 +118,18 @@ def test_citation_numbers_out_of_range_are_ignored_and_ungrounded_answers_cite_n
     assert ask([call, synth(1, grounded=False)])[0].data_sources == []
 
 
+@pytest.mark.parametrize("last,expected", [
+    (psycopg.OperationalError("connection refused"), "no responde"), (ToolError("no existe esa columna"), "reformular")])
+def test_a_database_that_is_down_is_not_blamed_on_the_question(last, expected):
+    errors = iter([psycopg.OperationalError("connection refused")] * 2 + [last])
+
+    def run(a):
+        raise next(errors)
+
+    res, _ = ask([decide(consultar_dato=[{"clave": "x"}])] * 3, fake_tools(run))
+    assert expected in res.answer and not res.grounded and res.error is None
+
+
 def test_quota_error_ends_with_the_quota_message():
     res, llm = ask([RuntimeError("429 RESOURCE_EXHAUSTED quotaId: 'GenerateRequestsPerDay'")])
     assert "límite diario" in res.answer and res.error and len(llm.calls) == 1

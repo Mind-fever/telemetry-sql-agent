@@ -33,6 +33,7 @@ from .sql_meaning import column_meanings
 from .sql_period import queried_periods
 
 MAX_PERIOD = timedelta(days=31)
+NO_CONNECTION = "No se pudo conectar con la base de datos."
 
 
 class ToolError(Exception):
@@ -121,7 +122,7 @@ def call_tool(tool: Tool, raw_args: dict[str, Any]) -> dict[str, Any]:
         return tool.run(args)
     except psycopg.Error as exc:
         if exc.sqlstate is None:  # no se pudo conectar: el detalle trae el servidor y el usuario
-            raise ToolError("No se pudo conectar con la base de datos.") from exc
+            raise ToolError(NO_CONNECTION) from exc
         raise ToolError(f"Error de la base de datos: {str(exc).splitlines()[0][:300]}") from exc
 
 
