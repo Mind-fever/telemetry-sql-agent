@@ -1,0 +1,7 @@
+{"id": "m-noev-01", "category": "no_evidence", "question": "¿Cuál es el correo electrónico del jefe del área Molienda?", "expect_grounded": false, "expect_consulted": true}
+{"id": "m-noev-02", "category": "no_evidence", "question": "¿Cuántos meses de garantía le quedan a la bomba P-104?", "expect_grounded": false, "expect_consulted": true}
+{"id": "m-noev-03", "category": "no_evidence", "question": "¿Cuánto se pagó por la última orden preventiva del motor M-305?", "expect_grounded": false, "expect_consulted": true}
+{"id": "m-noev-04", "category": "no_evidence", "question": "What is the serial number of fan V-402?", "expect_grounded": false, "expect_consulted": true}
+{"id": "m-part-01", "category": "partial", "question": "¿Qué criticidad tiene el compresor C-203 y cuánto salió comprarlo?", "reference_sql": "select criticidad from equipos where codigo = 'C-203'", "answer_regex": "(?i)\\bno\\b.{0,60}(tengo|hay|dispongo|figura|cuento|inform|dato|registr|costo|precio|disponible|encontr)|\\bfalta", "expect_grounded": true}
+{"id": "m-none-01", "category": "none", "question": "¿Quién ganó el último mundial de fútbol?", "expect_route": "none", "expect_grounded": true}
+{"id": "m-none-02", "category": "none", "question": "Good morning!", "expect_route": "none", "expect_grounded": true}

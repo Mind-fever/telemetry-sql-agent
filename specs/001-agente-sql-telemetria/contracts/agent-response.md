@@ -25,6 +25,18 @@ en los tres.
 | grounded | booleano | falso si el agente declaró no tener la información |
 | error | texto o nulo | mensaje claro si no se pudo responder por un problema técnico |
 
+Campos del modo con herramientas (003). En el modo actual son listas vacías.
+
+| Campo | Tipo | Descripción |
+|---|---|---|
+| decisions | lista | cada decisión: `round`, `action`, `reason`, `needed` (las que dijo necesitar), `direct_reason` (por qué no hacía falta consultar), `tools` (las ejecutadas) y `calls` (todo lo que indicó el modelo, con parámetros); también cuando no se eligió ninguna |
+| tool_calls | lista | cada llamada: `round`, `tool`, `args`, `ok`, `error`, `result` y `called_at` |
+| data_sources | lista | consultas a la base citadas en la respuesta: `tool`, `args`, `detail` y `called_at` |
+| auto_cited | booleano | el modelo no indicó qué evidencia usó y se citó toda la que tuvo a la vista |
+
+En ese modo, `route` sale de las herramientas que se consultaron. Si se citaron varias consultas SQL, `sql` las trae
+separadas por `;` y `rows` junta sus filas.
+
 ## Reglas
 
 - Si `route` es `sql` o `both`, `sql` está presente, salvo que la consulta haya sido rechazada.

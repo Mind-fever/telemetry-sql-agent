@@ -155,3 +155,23 @@ def test_both_route_uses_sql_result_to_build_the_retrieval_query():
     assert res.rows == [{"severidad": "critica", "magnitud": "vibracion"}]
     assert "critica" in seen["query"]  # el dato de la base orienta la busqueda en los documentos
     assert res.sources and res.sources[0].pagina == 3
+
+
+def test_relative_dates_arrive_already_computed():
+    agent, llm = make_agent([sql_route(), "select count(*) as n from ordenes_mantenimiento", synth()])
+    agent.ask("¿cuántas órdenes se cerraron el mes pasado?")
+    prompt = llm.calls[1]["system"]
+    assert "- hoy: 2026-09-30" in prompt
+    assert "- el mes pasado: desde 2026-08-01 incluido hasta 2026-09-01 excluido" in prompt
+
+
+def test_the_server_clock_is_sent_back_to_be_corrected():
+    agent, llm = make_agent([
+        sql_route(),
+        "select count(*) as n from alarmas where fecha_inicio >= current_date",
+        "select count(*) as n from alarmas where fecha_inicio >= '2026-09-30'",
+        synth(),
+    ])
+    res = agent.ask("¿cuántas alarmas hubo hoy?")
+    assert "fecha del servidor" in llm.calls[2]["user"]
+    assert "current_date" not in res.sql.lower() and res.rows[0]["n"] == 5

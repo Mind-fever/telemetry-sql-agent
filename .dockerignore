@@ -1,0 +1,11 @@
+# Solo entra lo que hace falta para correr. Asi no se cuela el .env ni nada local.
+*
+!requirements.txt
+!src
+!app
+!scripts
+!db
+!data/docs
+**/__pycache__
+**/*.egg-info
+**/.env*

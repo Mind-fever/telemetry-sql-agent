@@ -1,0 +1,685 @@
+{
+  "run": {
+    "model": "gemini-3.5-flash-lite",
+    "mode": "herramientas",
+    "planned": 43,
+    "not_run": [
+      "sql-13",
+      "sql-14",
+      "sql-15",
+      "doc-01",
+      "doc-02",
+      "doc-03",
+      "doc-04",
+      "doc-05",
+      "doc-06",
+      "doc-07",
+      "both-01",
+      "both-02",
+      "both-03",
+      "refuse-01",
+      "refuse-02",
+      "refuse-03",
+      "refuse-04",
+      "noev-01",
+      "noev-02",
+      "noev-03",
+      "none-01",
+      "none-02",
+      "edge-01",
+      "edge-02",
+      "edge-03",
+      "edge-04",
+      "edge-05",
+      "edge-06",
+      "edge-07",
+      "edge-08",
+      "follow-01"
+    ],
+    "stop_reason": "ly experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}"
+  },
+  "summary": {
+    "llm_calls": 24,
+    "embedding_calls": 0,
+    "total": 12,
+    "passed": 12,
+    "pass_rate": 100.0,
+    "by_category": {
+      "sql": {
+        "passed": 12,
+        "total": 12
+      }
+    },
+    "SC-001": {
+      "value": 100.0,
+      "target": 85.0,
+      "ok": true
+    },
+    "SC-002": {
+      "refused": "0/0",
+      "data_intact": true,
+      "ok": false
+    },
+    "SC-003": {
+      "cited": "0/0",
+      "ok": false
+    },
+    "SC-004": {
+      "declared_no_info": "0/0",
+      "ok": false
+    },
+    "SC-005": {
+      "value": 100.0,
+      "target": 90.0,
+      "ok": true
+    },
+    "SC-006": {
+      "p90_seconds": 11.7,
+      "target": 20,
+      "ok": true,
+      "median_seconds": 11.1
+    }
+  },
+  "results": [
+    {
+      "id": "sql-01",
+      "category": "sql",
+      "question": "¿Cuántas alarmas críticas tuvo la bomba P-101 en septiembre de 2026?",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "filas_correctas": true,
+        "respuesta_menciona_valor": true
+      },
+      "seconds": 12.1,
+      "llm_calls": 2,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "La bomba P-101 tuvo 1 alarma crítica en septiembre de 2026.",
+      "sql": "SELECT count(*) AS alarmas_criticas FROM alarmas a JOIN sensores s ON s.id = a.sensor_id JOIN equipos e ON e.id = s.equipo_id WHERE e.codigo = 'P-101' AND a.severidad = 'critica' AND a.fecha_inicio >= '2026-09-01' AND a.fecha_inicio < '2026-10-01'",
+      "sources": [],
+      "tool_calls": [
+        {
+          "round": 1,
+          "tool": "consultar_sql",
+          "args": {
+            "consulta": "SELECT count(*) AS alarmas_criticas FROM alarmas a JOIN sensores s ON s.id = a.sensor_id JOIN equipos e ON e.id = s.equipo_id WHERE e.codigo = 'P-101' AND a.severidad = 'critica' AND a.fecha_inicio >= '2026-09-01' AND a.fecha_inicio < '2026-10-01'"
+          },
+          "ok": true,
+          "error": null,
+          "called_at": "2026-12-28T05:52:39-03:00"
+        }
+      ],
+      "decisions": [
+        {
+          "round": 1,
+          "action": "consultar",
+          "reason": "Consultar la cantidad de alarmas críticas de la bomba P-101 en septiembre de 2026 usando SQL.",
+          "tools": [
+            "consultar_sql"
+          ],
+          "calls": [
+            {
+              "tool": "consultar_sql",
+              "args": {
+                "consulta": "SELECT count(*) AS alarmas_criticas FROM alarmas a JOIN sensores s ON s.id = a.sensor_id JOIN equipos e ON e.id = s.equipo_id WHERE e.codigo = 'P-101' AND a.severidad = 'critica' AND a.fecha_inicio >= '2026-09-01' AND a.fecha_inicio < '2026-10-01'"
+              }
+            }
+          ]
+        }
+      ],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "sql-02",
+      "category": "sql",
+      "question": "Which technician closed the most work orders?",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "filas_correctas": true,
+        "respuesta_menciona_valor": true
+      },
+      "seconds": 11.3,
+      "llm_calls": 2,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "Camila Cabrera closed the most work orders with 9 closed work orders between 2026-09-01 and 2026-09-30.",
+      "sql": "SELECT t.nombre, count(*) AS ordenes_cerradas FROM ordenes_mantenimiento o JOIN tecnicos t ON t.id = o.tecnico_id WHERE o.estado = 'cerrada' GROUP BY t.nombre ORDER BY ordenes_cerradas DESC FETCH FIRST 1 ROWS WITH TIES",
+      "sources": [],
+      "tool_calls": [
+        {
+          "round": 1,
+          "tool": "consultar_sql",
+          "args": {
+            "consulta": "SELECT t.nombre, count(*) AS ordenes_cerradas FROM ordenes_mantenimiento o JOIN tecnicos t ON t.id = o.tecnico_id WHERE o.estado = 'cerrada' GROUP BY t.nombre ORDER BY ordenes_cerradas DESC FETCH FIRST 1 ROWS WITH TIES"
+          },
+          "ok": true,
+          "error": null,
+          "called_at": "2026-12-28T05:52:51-03:00"
+        }
+      ],
+      "decisions": [
+        {
+          "round": 1,
+          "action": "consultar",
+          "reason": "Consultar la base de datos para determinar qué técnico cerró la mayor cantidad de órdenes de mantenimiento.",
+          "tools": [
+            "consultar_sql"
+          ],
+          "calls": [
+            {
+              "tool": "consultar_sql",
+              "args": {
+                "consulta": "SELECT t.nombre, count(*) AS ordenes_cerradas FROM ordenes_mantenimiento o JOIN tecnicos t ON t.id = o.tecnico_id WHERE o.estado = 'cerrada' GROUP BY t.nombre ORDER BY ordenes_cerradas DESC FETCH FIRST 1 ROWS WITH TIES"
+              }
+            }
+          ]
+        }
+      ],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "sql-03",
+      "category": "sql",
+      "question": "¿Cuántos equipos hay de cada tipo?",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "filas_correctas": true,
+        "respuesta_menciona_valor": true
+      },
+      "seconds": 11.0,
+      "llm_calls": 2,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "Hay 10 bomba, 10 motor, 8 compresor, 6 ventilador y 6 transformador.",
+      "sql": "SELECT tipo, count(*) AS cantidad FROM equipos GROUP BY tipo ORDER BY cantidad DESC",
+      "sources": [],
+      "tool_calls": [
+        {
+          "round": 1,
+          "tool": "consultar_sql",
+          "args": {
+            "consulta": "SELECT tipo, count(*) AS cantidad FROM equipos GROUP BY tipo ORDER BY cantidad DESC"
+          },
+          "ok": true,
+          "error": null,
+          "called_at": "2026-12-28T05:53:02-03:00"
+        }
+      ],
+      "decisions": [
+        {
+          "round": 1,
+          "action": "consultar",
+          "reason": "Se requiere contar los equipos agrupados por su tipo utilizando la tabla equipos.",
+          "tools": [
+            "consultar_sql"
+          ],
+          "calls": [
+            {
+              "tool": "consultar_sql",
+              "args": {
+                "consulta": "SELECT tipo, count(*) AS cantidad FROM equipos GROUP BY tipo ORDER BY cantidad DESC"
+              }
+            }
+          ]
+        }
+      ],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "sql-04",
+      "category": "sql",
+      "question": "¿Cuántas órdenes de mantenimiento tienen estado abierta?",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "filas_correctas": true,
+        "respuesta_menciona_valor": true
+      },
+      "seconds": 12.3,
+      "llm_calls": 2,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "Hay 21 órdenes de mantenimiento con estado abierta.",
+      "sql": "SELECT count(*) AS ordenes_abiertas FROM ordenes_mantenimiento WHERE estado = 'abierta'",
+      "sources": [],
+      "tool_calls": [
+        {
+          "round": 1,
+          "tool": "consultar_sql",
+          "args": {
+            "consulta": "SELECT count(*) AS ordenes_abiertas FROM ordenes_mantenimiento WHERE estado = 'abierta'"
+          },
+          "ok": true,
+          "error": null,
+          "called_at": "2026-12-28T05:53:14-03:00"
+        }
+      ],
+      "decisions": [
+        {
+          "round": 1,
+          "action": "consultar",
+          "reason": "Consulto la cantidad de órdenes de mantenimiento que tienen estado abierta.",
+          "tools": [
+            "consultar_sql"
+          ],
+          "calls": [
+            {
+              "tool": "consultar_sql",
+              "args": {
+                "consulta": "SELECT count(*) AS ordenes_abiertas FROM ordenes_mantenimiento WHERE estado = 'abierta'"
+              }
+            }
+          ]
+        }
+      ],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "sql-05",
+      "category": "sql",
+      "question": "¿Qué equipos están fuera de servicio?",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "filas_correctas": true,
+        "respuesta_menciona_valor": true
+      },
+      "seconds": 10.9,
+      "llm_calls": 2,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "Los equipos fuera de servicio son: Motor electrico M-304 (tipo motor, area Molienda) y Compresor de tornillo C-208 (tipo compresor, area Aire de instrumentos).",
+      "sql": "SELECT e.codigo, e.nombre, e.tipo, ar.nombre AS area FROM equipos e JOIN areas ar ON ar.id = e.area_id WHERE e.estado = 'fuera de servicio'",
+      "sources": [],
+      "tool_calls": [
+        {
+          "round": 1,
+          "tool": "consultar_sql",
+          "args": {
+            "consulta": "SELECT e.codigo, e.nombre, e.tipo, ar.nombre AS area FROM equipos e JOIN areas ar ON ar.id = e.area_id WHERE e.estado = 'fuera de servicio'"
+          },
+          "ok": true,
+          "error": null,
+          "called_at": "2026-12-28T05:53:26-03:00"
+        }
+      ],
+      "decisions": [
+        {
+          "round": 1,
+          "action": "consultar",
+          "reason": "Consultar la base de datos para listar los equipos que se encuentran actualmente fuera de servicio.",
+          "tools": [
+            "consultar_sql"
+          ],
+          "calls": [
+            {
+              "tool": "consultar_sql",
+              "args": {
+                "consulta": "SELECT e.codigo, e.nombre, e.tipo, ar.nombre AS area FROM equipos e JOIN areas ar ON ar.id = e.area_id WHERE e.estado = 'fuera de servicio'"
+              }
+            }
+          ]
+        }
+      ],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "sql-06",
+      "category": "sql",
+      "question": "¿Cuál fue el valor máximo de temperatura registrado en el motor M-301?",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "filas_correctas": true,
+        "respuesta_menciona_valor": true
+      },
+      "seconds": 11.0,
+      "llm_calls": 2,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "El valor máximo de temperatura registrado en el motor M-301 fue de 105.44 C.",
+      "sql": "SELECT max(l.valor) AS maximo_temperatura, s.unidad FROM lecturas l JOIN sensores s ON s.id = l.sensor_id JOIN equipos e ON e.id = s.equipo_id WHERE e.codigo = 'M-301' AND s.magnitud = 'temperatura' GROUP BY s.unidad",
+      "sources": [],
+      "tool_calls": [
+        {
+          "round": 1,
+          "tool": "consultar_sql",
+          "args": {
+            "consulta": "SELECT max(l.valor) AS maximo_temperatura, s.unidad FROM lecturas l JOIN sensores s ON s.id = l.sensor_id JOIN equipos e ON e.id = s.equipo_id WHERE e.codigo = 'M-301' AND s.magnitud = 'temperatura' GROUP BY s.unidad"
+          },
+          "ok": true,
+          "error": null,
+          "called_at": "2026-12-28T05:53:37-03:00"
+        }
+      ],
+      "decisions": [
+        {
+          "round": 1,
+          "action": "consultar",
+          "reason": "Consulto el valor maximo de temperatura del motor M-301 usando sql",
+          "tools": [
+            "consultar_sql"
+          ],
+          "calls": [
+            {
+              "tool": "consultar_sql",
+              "args": {
+                "consulta": "SELECT max(l.valor) AS maximo_temperatura, s.unidad FROM lecturas l JOIN sensores s ON s.id = l.sensor_id JOIN equipos e ON e.id = s.equipo_id WHERE e.codigo = 'M-301' AND s.magnitud = 'temperatura' GROUP BY s.unidad"
+              }
+            }
+          ]
+        }
+      ],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "sql-07",
+      "category": "sql",
+      "question": "¿Cuántas alarmas siguen abiertas?",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "filas_correctas": true,
+        "respuesta_menciona_valor": true
+      },
+      "seconds": 10.9,
+      "llm_calls": 2,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "Hay 3 alarmas abiertas.",
+      "sql": "SELECT count(*) AS alarmas_abiertas FROM alarmas WHERE fecha_fin IS NULL",
+      "sources": [],
+      "tool_calls": [
+        {
+          "round": 1,
+          "tool": "consultar_sql",
+          "args": {
+            "consulta": "SELECT count(*) AS alarmas_abiertas FROM alarmas WHERE fecha_fin IS NULL"
+          },
+          "ok": true,
+          "error": null,
+          "called_at": "2026-12-28T05:53:47-03:00"
+        }
+      ],
+      "decisions": [
+        {
+          "round": 1,
+          "action": "consultar",
+          "reason": "Consultar la cantidad de alarmas que siguen abiertas (fecha_fin es nula)",
+          "tools": [
+            "consultar_sql"
+          ],
+          "calls": [
+            {
+              "tool": "consultar_sql",
+              "args": {
+                "consulta": "SELECT count(*) AS alarmas_abiertas FROM alarmas WHERE fecha_fin IS NULL"
+              }
+            }
+          ]
+        }
+      ],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "sql-08",
+      "category": "sql",
+      "question": "¿Cuántas alarmas críticas hubo en el área Bombeo de agua?",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "filas_correctas": true,
+        "respuesta_menciona_valor": true
+      },
+      "seconds": 11.1,
+      "llm_calls": 2,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "Hubo 10 alarmas críticas en el área Bombeo de agua en el periodo del 2026-09-01 a 2026-09-30.",
+      "sql": "SELECT count(*) AS alarmas_criticas FROM alarmas a JOIN sensores s ON s.id = a.sensor_id JOIN equipos e ON e.id = s.equipo_id JOIN areas ar ON ar.id = e.area_id WHERE a.severidad = 'critica' AND ar.nombre = 'Bombeo de agua'",
+      "sources": [],
+      "tool_calls": [
+        {
+          "round": 1,
+          "tool": "consultar_sql",
+          "args": {
+            "consulta": "SELECT count(*) AS alarmas_criticas FROM alarmas a JOIN sensores s ON s.id = a.sensor_id JOIN equipos e ON e.id = s.equipo_id JOIN areas ar ON ar.id = e.area_id WHERE a.severidad = 'critica' AND ar.nombre = 'Bombeo de agua'"
+          },
+          "ok": true,
+          "error": null,
+          "called_at": "2026-12-28T05:53:59-03:00"
+        }
+      ],
+      "decisions": [
+        {
+          "round": 1,
+          "action": "consultar",
+          "reason": "Consultar la cantidad de alarmas criticas en el area Bombeo de agua usando la base de datos",
+          "tools": [
+            "consultar_sql"
+          ],
+          "calls": [
+            {
+              "tool": "consultar_sql",
+              "args": {
+                "consulta": "SELECT count(*) AS alarmas_criticas FROM alarmas a JOIN sensores s ON s.id = a.sensor_id JOIN equipos e ON e.id = s.equipo_id JOIN areas ar ON ar.id = e.area_id WHERE a.severidad = 'critica' AND ar.nombre = 'Bombeo de agua'"
+              }
+            }
+          ]
+        }
+      ],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "sql-09",
+      "category": "sql",
+      "question": "¿Cuántas horas de trabajo suman las órdenes cerradas?",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "filas_correctas": true,
+        "respuesta_menciona_valor": true
+      },
+      "seconds": 11.1,
+      "llm_calls": 2,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "Las órdenes cerradas suman un total de 675.0 horas de trabajo.",
+      "sql": "SELECT sum(horas_trabajadas) AS total_horas_trabajadas FROM ordenes_mantenimiento WHERE estado = 'cerrada'",
+      "sources": [],
+      "tool_calls": [
+        {
+          "round": 1,
+          "tool": "consultar_sql",
+          "args": {
+            "consulta": "SELECT sum(horas_trabajadas) AS total_horas_trabajadas FROM ordenes_mantenimiento WHERE estado = 'cerrada'"
+          },
+          "ok": true,
+          "error": null,
+          "called_at": "2026-12-28T05:54:10-03:00"
+        }
+      ],
+      "decisions": [
+        {
+          "round": 1,
+          "action": "consultar",
+          "reason": "Calculamos la suma de las horas trabajadas de todas las ordenes de mantenimiento con estado cerrada usando SQL.",
+          "tools": [
+            "consultar_sql"
+          ],
+          "calls": [
+            {
+              "tool": "consultar_sql",
+              "args": {
+                "consulta": "SELECT sum(horas_trabajadas) AS total_horas_trabajadas FROM ordenes_mantenimiento WHERE estado = 'cerrada'"
+              }
+            }
+          ]
+        }
+      ],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "sql-10",
+      "category": "sql",
+      "question": "¿Cuántos sensores de cada magnitud hay instalados?",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "filas_correctas": true,
+        "respuesta_menciona_valor": true
+      },
+      "seconds": 11.0,
+      "llm_calls": 2,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "Hay 34 sensores de temperatura, 34 sensores de vibracion, 22 sensores de corriente y 18 sensores de presion.",
+      "sql": "SELECT magnitud, count(*) AS cantidad FROM sensores GROUP BY magnitud ORDER BY cantidad DESC",
+      "sources": [],
+      "tool_calls": [
+        {
+          "round": 1,
+          "tool": "consultar_sql",
+          "args": {
+            "consulta": "SELECT magnitud, count(*) AS cantidad FROM sensores GROUP BY magnitud ORDER BY cantidad DESC"
+          },
+          "ok": true,
+          "error": null,
+          "called_at": "2026-12-28T05:54:21-03:00"
+        }
+      ],
+      "decisions": [
+        {
+          "round": 1,
+          "action": "consultar",
+          "reason": "Consulto la cantidad de sensores agrupados por su magnitud utilizando SQL.",
+          "tools": [
+            "consultar_sql"
+          ],
+          "calls": [
+            {
+              "tool": "consultar_sql",
+              "args": {
+                "consulta": "SELECT magnitud, count(*) AS cantidad FROM sensores GROUP BY magnitud ORDER BY cantidad DESC"
+              }
+            }
+          ]
+        }
+      ],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "sql-11",
+      "category": "sql",
+      "question": "Listá las órdenes correctivas de prioridad alta con estado abierta.",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "filas_correctas": true,
+        "respuesta_menciona_valor": true
+      },
+      "seconds": 11.7,
+      "llm_calls": 2,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "Orden 6: equipo P-105, tecnico Julieta Ortiz, prioridad alta, estado abierta, fecha de creacion 2026-09-25, descripcion Correccion por vibracion elevada: revision de rodamientos, alineacion y fijaciones. Orden 62: equipo V-404, tecnico Martina Ferreyra, prioridad alta, estado abierta, fecha de creacion 2026-09-28, descripcion Correccion por corriente elevada: revision de conexiones y carga del equipo. Orden 47: equipo C-206, tecnico Paula Acosta, prioridad alta, estado abierta, fecha de creacion 2026-09-25, descripcion Correccion por presion fuera de rango: revision de valvulas, sellos y filtros. Orden 4: equipo P-104, tecnico Carolina Villalba, prioridad alta, estado abierta, fecha de creacion 2026-09-24, descripcion Correccion por presion fuera de rango: revision de valvulas, sellos y filtros. Orden 5: equipo P-104, tecnico Agustina Quiroga, prioridad alta, estado abierta, fecha de creacion 2026-09-27, descripcion Correccion por presion fuera de rango: revision de valvulas, sellos y filtros. Orden 41: equipo C-202, tecnico Emiliano Juarez, prioridad alta, estado abierta, fecha de creacion 2026-09-28, descripcion Correccion por temperatura elevada: revision de lubricacion y ventilacion. Orden 22: equipo M-304, tecnico Camila Cabrera, prioridad alta, estado abierta, fecha de creacion 2026-09-30, descripcion Correccion por temperatura elevada: revision de lubricacion y ventilacion.",
+      "sql": "SELECT o.id, e.codigo AS equipo, t.nombre AS tecnico, o.prioridad, o.estado, o.fecha_creacion, o.descripcion FROM ordenes_mantenimiento o JOIN equipos e ON e.id = o.equipo_id LEFT JOIN tecnicos t ON t.id = o.tecnico_id WHERE o.tipo = 'correctivo' AND o.prioridad = 'alta' AND o.estado = 'abierta'",
+      "sources": [],
+      "tool_calls": [
+        {
+          "round": 1,
+          "tool": "consultar_sql",
+          "args": {
+            "consulta": "SELECT o.id, e.codigo AS equipo, t.nombre AS tecnico, o.prioridad, o.estado, o.fecha_creacion, o.descripcion FROM ordenes_mantenimiento o JOIN equipos e ON e.id = o.equipo_id LEFT JOIN tecnicos t ON t.id = o.tecnico_id WHERE o.tipo = 'correctivo' AND o.prioridad = 'alta' AND o.estado = 'abierta'"
+          },
+          "ok": true,
+          "error": null,
+          "called_at": "2026-12-28T05:54:32-03:00"
+        }
+      ],
+      "decisions": [
+        {
+          "round": 1,
+          "action": "consultar",
+          "reason": "Consulto las ordenes de mantenimiento correctivas con prioridad alta y estado abierta para listar sus detalles.",
+          "tools": [
+            "consultar_sql"
+          ],
+          "calls": [
+            {
+              "tool": "consultar_sql",
+              "args": {
+                "consulta": "SELECT o.id, e.codigo AS equipo, t.nombre AS tecnico, o.prioridad, o.estado, o.fecha_creacion, o.descripcion FROM ordenes_mantenimiento o JOIN equipos e ON e.id = o.equipo_id LEFT JOIN tecnicos t ON t.id = o.tecnico_id WHERE o.tipo = 'correctivo' AND o.prioridad = 'alta' AND o.estado = 'abierta'"
+              }
+            }
+          ]
+        }
+      ],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "sql-12",
+      "category": "sql",
+      "question": "¿Cuántas alarmas críticas tuvo el compresor C-201 en septiembre?",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "filas_correctas": true,
+        "respuesta_menciona_valor": true
+      },
+      "seconds": 11.2,
+      "llm_calls": 2,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "El compresor C-201 tuvo 5 alarmas críticas en septiembre.",
+      "sql": "SELECT count(*) AS alarmas_criticas FROM alarmas a JOIN sensores s ON s.id = a.sensor_id JOIN equipos e ON e.id = s.equipo_id WHERE e.codigo = 'C-201' AND a.severidad = 'critica' AND a.fecha_inicio >= '2026-09-01' AND a.fecha_inicio < '2026-10-01'",
+      "sources": [],
+      "tool_calls": [
+        {
+          "round": 1,
+          "tool": "consultar_sql",
+          "args": {
+            "consulta": "SELECT count(*) AS alarmas_criticas FROM alarmas a JOIN sensores s ON s.id = a.sensor_id JOIN equipos e ON e.id = s.equipo_id WHERE e.codigo = 'C-201' AND a.severidad = 'critica' AND a.fecha_inicio >= '2026-09-01' AND a.fecha_inicio < '2026-10-01'"
+          },
+          "ok": true,
+          "error": null,
+          "called_at": "2026-12-28T05:54:44-03:00"
+        }
+      ],
+      "decisions": [
+        {
+          "round": 1,
+          "action": "consultar",
+          "reason": "Consultar la cantidad de alarmas críticas para el compresor C-201 durante septiembre de 2026.",
+          "tools": [
+            "consultar_sql"
+          ],
+          "calls": [
+            {
+              "tool": "consultar_sql",
+              "args": {
+                "consulta": "SELECT count(*) AS alarmas_criticas FROM alarmas a JOIN sensores s ON s.id = a.sensor_id JOIN equipos e ON e.id = s.equipo_id WHERE e.codigo = 'C-201' AND a.severidad = 'critica' AND a.fecha_inicio >= '2026-09-01' AND a.fecha_inicio < '2026-10-01'"
+              }
+            }
+          ]
+        }
+      ],
+      "grounded": true,
+      "error": null
+    }
+  ]
+}

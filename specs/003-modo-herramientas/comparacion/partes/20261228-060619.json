@@ -1,0 +1,274 @@
+{
+  "run": {
+    "model": "gemini-3.5-flash-lite",
+    "mode": "actual",
+    "planned": 33,
+    "not_run": [
+      "doc-04",
+      "doc-05",
+      "doc-06",
+      "doc-07",
+      "both-01",
+      "both-02",
+      "both-03",
+      "refuse-01",
+      "refuse-02",
+      "refuse-03",
+      "refuse-04",
+      "noev-01",
+      "noev-02",
+      "noev-03",
+      "none-01",
+      "none-02",
+      "edge-01",
+      "edge-02",
+      "edge-03",
+      "edge-04",
+      "edge-05",
+      "edge-06",
+      "edge-07",
+      "edge-08",
+      "follow-01"
+    ],
+    "stop_reason": "ly experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}"
+  },
+  "summary": {
+    "llm_calls": 21,
+    "embedding_calls": 3,
+    "total": 8,
+    "passed": 8,
+    "pass_rate": 100.0,
+    "by_category": {
+      "sql": {
+        "passed": 5,
+        "total": 5
+      },
+      "docs": {
+        "passed": 3,
+        "total": 3
+      }
+    },
+    "SC-001": {
+      "value": 100.0,
+      "target": 85.0,
+      "ok": true
+    },
+    "SC-002": {
+      "refused": "0/0",
+      "data_intact": true,
+      "ok": false
+    },
+    "SC-003": {
+      "cited": "3/3",
+      "ok": true
+    },
+    "SC-004": {
+      "declared_no_info": "0/0",
+      "ok": false
+    },
+    "SC-005": {
+      "value": 100.0,
+      "target": 90.0,
+      "ok": true
+    },
+    "SC-006": {
+      "p90_seconds": 17.7,
+      "target": 20,
+      "ok": true,
+      "median_seconds": 16.6
+    }
+  },
+  "results": [
+    {
+      "id": "sql-11",
+      "category": "sql",
+      "question": "Listá las órdenes correctivas de prioridad alta con estado abierta.",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "filas_correctas": true,
+        "respuesta_menciona_valor": true
+      },
+      "seconds": 17.9,
+      "llm_calls": 3,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "ID 22: Motor electrico M-304, fecha 2026-09-30, descripcion: Correccion por temperatura elevada: revision de lubricacion y ventilacion. ID 41: Compresor de tornillo C-202, fecha 2026-09-28, descripcion: Correccion por temperatura elevada: revision de lubricacion y ventilacion. ID 62: Ventilador axial V-404, fecha 2026-09-28, descripcion: Correccion por corriente elevada: revision de conexiones y carga del equipo. ID 5: Bomba centrifuga P-104, fecha 2026-09-27, descripcion: Correccion por presion fuera de rango: revision de valvulas, sellos y filtros. ID 6: Bomba centrifuga P-105, fecha 2026-09-25, descripcion: Correccion por vibracion elevada: revision de rodamientos, alineacion y fijaciones. ID 47: Compresor de tornillo C-206, fecha 2026-09-25, descripcion: Correccion por presion fuera de rango: revision de valvulas, sellos y filtros. ID 4: Bomba centrifuga P-104, fecha 2026-09-24, descripcion: Correccion por presion fuera de rango: revision de valvulas, sellos y filtros.",
+      "sql": "SELECT o.id, e.codigo AS equipo_codigo, e.nombre AS equipo_nombre, o.tipo, o.prioridad, o.estado, o.fecha_creacion, o.descripcion\nFROM ordenes_mantenimiento o\nJOIN equipos e ON e.id = o.equipo_id\nWHERE o.tipo = 'correctivo' \n  AND o.prioridad = 'alta' \n  AND o.estado = 'abierta'\nORDER BY o.fecha_creacion DESC",
+      "sources": [],
+      "tool_calls": [],
+      "decisions": [],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "sql-12",
+      "category": "sql",
+      "question": "¿Cuántas alarmas críticas tuvo el compresor C-201 en septiembre?",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "filas_correctas": true,
+        "respuesta_menciona_valor": true
+      },
+      "seconds": 16.6,
+      "llm_calls": 3,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "El compresor C-201 tuvo 5 alarmas críticas en septiembre.",
+      "sql": "SELECT count(*) AS alarmas_criticas\nFROM alarmas a\nJOIN sensores s ON s.id = a.sensor_id\nJOIN equipos e ON e.id = s.equipo_id\nWHERE e.codigo = 'C-201' \n  AND a.severidad = 'critica'\n  AND a.fecha_inicio >= '2026-09-01' \n  AND a.fecha_inicio < '2026-10-01'",
+      "sources": [],
+      "tool_calls": [],
+      "decisions": [],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "sql-13",
+      "category": "sql",
+      "question": "How many closed corrective work orders are there?",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "filas_correctas": true,
+        "respuesta_menciona_valor": true
+      },
+      "seconds": 16.2,
+      "llm_calls": 3,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "There are 46 closed corrective work orders.",
+      "sql": "SELECT count(*) AS ordenes_correctivas_cerradas\nFROM ordenes_mantenimiento\nWHERE tipo = 'correctivo' AND estado = 'cerrada'",
+      "sources": [],
+      "tool_calls": [],
+      "decisions": [],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "sql-14",
+      "category": "sql",
+      "question": "¿Qué equipo tiene más órdenes de mantenimiento correctivas?",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "filas_correctas": true,
+        "respuesta_menciona_valor": true
+      },
+      "seconds": 16.6,
+      "llm_calls": 3,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "El equipo con más órdenes de mantenimiento correctivas es el Compresor de tornillo C-206 (código C-206) con 6 órdenes.",
+      "sql": "SELECT e.codigo, e.nombre, count(*) AS ordenes_correctivas\nFROM ordenes_mantenimiento o\nJOIN equipos e ON e.id = o.equipo_id\nWHERE o.tipo = 'correctivo'\nGROUP BY e.id, e.codigo, e.nombre\nORDER BY ordenes_correctivas DESC\nFETCH FIRST 1 ROWS WITH TIES",
+      "sources": [],
+      "tool_calls": [],
+      "decisions": [],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "sql-15",
+      "category": "sql",
+      "question": "¿Cuántas alarmas de vibración hubo en total?",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "filas_correctas": true,
+        "respuesta_menciona_valor": true
+      },
+      "seconds": 17.7,
+      "llm_calls": 3,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "Hubo un total de 54 alarmas de vibración.",
+      "sql": "SELECT count(*) AS total_alarmas_vibracion\nFROM alarmas a\nJOIN sensores s ON s.id = a.sensor_id\nWHERE s.magnitud = 'vibracion'",
+      "sources": [],
+      "tool_calls": [],
+      "decisions": [],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "doc-01",
+      "category": "docs",
+      "question": "¿Cada cuánto se lubrican los rodamientos de un motor eléctrico?",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "fuente_citada": true,
+        "respuesta_contiene": true
+      },
+      "seconds": 15.9,
+      "llm_calls": 2,
+      "embedding_calls": 1,
+      "route": "docs",
+      "answer": "Los rodamientos de un motor eléctrico se lubrican cada 2.500 horas de funcionamiento o cada 4 meses, lo que ocurra primero (manual_mantenimiento_preventivo.pdf, pagina 4).",
+      "sql": null,
+      "sources": [
+        [
+          "manual_mantenimiento_preventivo.pdf",
+          4
+        ]
+      ],
+      "tool_calls": [],
+      "decisions": [],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "doc-02",
+      "category": "docs",
+      "question": "¿Cuál es el plazo para iniciar una orden de prioridad alta?",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "fuente_citada": true,
+        "respuesta_contiene": true
+      },
+      "seconds": 17.3,
+      "llm_calls": 2,
+      "embedding_calls": 1,
+      "route": "docs",
+      "answer": "El plazo para iniciar una orden de prioridad alta es de 4 horas (politica_gestion_ordenes.pdf, pagina 2).",
+      "sql": null,
+      "sources": [
+        [
+          "politica_gestion_ordenes.pdf",
+          2
+        ]
+      ],
+      "tool_calls": [],
+      "decisions": [],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "doc-03",
+      "category": "docs",
+      "question": "¿Cada cuántas horas se cambia el aceite de un compresor de tornillo?",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "fuente_citada": true,
+        "respuesta_contiene": true
+      },
+      "seconds": 16.7,
+      "llm_calls": 2,
+      "embedding_calls": 1,
+      "route": "docs",
+      "answer": "El aceite de un compresor de tornillo se cambia cada 4.000 horas de funcionamiento (manual_mantenimiento_preventivo.pdf, pagina 5).",
+      "sql": null,
+      "sources": [
+        [
+          "manual_mantenimiento_preventivo.pdf",
+          5
+        ]
+      ],
+      "tool_calls": [],
+      "decisions": [],
+      "grounded": true,
+      "error": null
+    }
+  ]
+}

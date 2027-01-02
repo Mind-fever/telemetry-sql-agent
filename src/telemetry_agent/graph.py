@@ -18,8 +18,10 @@ from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 
 from .config import get_settings
+from .conversation import fail_text, format_history, message, with_history
 from .db import QueryResult, run_readonly
 from .embeddings import Embedder
+from .errors import quota_scope
 from .llm import LLM
 from .models import AgentResponse, RouteDecision, Source, SynthesisOutput
 from .prompts import (
@@ -33,40 +35,9 @@ from .prompts import (
 from .retriever import retrieve as default_retrieve
 from .schema_context import build_schema_context, data_period
 from .sql_guard import validate_sql
+from .tools import reference_dates, uses_server_clock
 
-HISTORY_TURNS = 4
 MAX_EVIDENCE_ROWS = 50
-
-MESSAGES = {
-    "refused": {
-        "es": "Solo puedo consultar informacion de la planta. No puedo crear, modificar ni borrar datos.",
-        "en": "I can only look up plant information. I can't create, modify or delete data.",
-    },
-    "sql_failed": {
-        "es": "No pude obtener ese dato de la base de datos. Probá reformular la pregunta.",
-        "en": "I couldn't get that data from the database. Try rephrasing the question.",
-    },
-    "none": {
-        "es": "Hola, soy el asistente de la planta. Puedo responder sobre equipos, alarmas y órdenes de mantenimiento, y sobre los manuales y procedimientos.",
-        "en": "Hi, I'm the plant assistant. I can answer about equipment, alarms and maintenance orders, and about the manuals and procedures.",
-    },
-    "no_docs": {
-        "es": "No encontré esa información en los documentos disponibles.",
-        "en": "I couldn't find that information in the available documents.",
-    },
-    "error": {
-        "es": "No pude completar la consulta por un problema técnico: {detail}",
-        "en": "I couldn't complete the request because of a technical problem: {detail}",
-    },
-    "quota": {
-        "es": "Se alcanzó el límite de uso del modelo de lenguaje (capa gratuita). Probá de nuevo en un minuto.",
-        "en": "The language model usage limit was reached (free tier). Please try again in a minute.",
-    },
-    "quota_day": {
-        "es": "Se alcanzó el límite diario de uso del modelo de lenguaje (capa gratuita). Se renueva al día siguiente.",
-        "en": "The daily usage limit of the language model was reached (free tier). It resets the next day.",
-    },
-}
 
 
 class AgentState(TypedDict, total=False):
@@ -97,56 +68,6 @@ def extract_sql(text: str) -> str:
     return (match.group(1) if match else text).strip()
 
 
-def format_history(history: list[dict[str, str]] | None) -> str:
-    if not history:
-        return "(sin historial)"
-    lines = []
-    for turn in history[-HISTORY_TURNS:]:
-        lines.append(f"Usuario: {turn['q']}")
-        lines.append(f"Asistente: {turn['a'][:400]}")
-    return "\n".join(lines)
-
-
-def _message(key: str, language: str, **kw: str) -> str:
-    return MESSAGES[key].get(language, MESSAGES[key]["es"]).format(**kw)
-
-
-_QUOTA_ID = re.compile(r"quotaId['\"]: ['\"]([^'\"]+)")
-_QUOTA_VALUE = re.compile(r"quotaValue['\"]: ['\"](\d+)")
-
-
-def quota_scope(text: str | None) -> str | None:
-    """Que limite de la capa gratuita se alcanzo: "day", "minute", o None si no es un error de cuota.
-
-    Gemini lo informa en el campo quotaId del error, por ejemplo
-    GenerateRequestsPerDayPerProjectPerModel-FreeTier.
-    """
-    if not text or not any(k in text for k in ("429", "RESOURCE_EXHAUSTED", "quota", "Quota")):
-        return None
-    return "day" if "PerDay" in text else "minute"
-
-
-def _friendly_error(exc: Exception) -> tuple[str, bool]:
-    """Devuelve (detalle corto, es_error_de_cuota)."""
-    text = str(exc)
-    detail = text.splitlines()[0][:300] if text else exc.__class__.__name__
-    scope = quota_scope(text)
-    if scope:
-        # El detalle se recorta, asi que se le agrega el limite alcanzado para no perderlo.
-        ids, values = _QUOTA_ID.findall(text), _QUOTA_VALUE.findall(text)
-        pick = next((i for i, q in enumerate(ids) if "PerDay" in q), 0)
-        if ids:
-            limit = f", limite {values[pick]}" if pick < len(values) else ""
-            detail += f" [cuota: {ids[pick]}{limit}]"
-    return detail, scope is not None
-
-
-def _with_history(state: AgentState, answer: str) -> list[dict[str, str]]:
-    history = list(state.get("history") or [])
-    history.append({"q": state["question"], "a": answer})
-    return history[-HISTORY_TURNS:]
-
-
 def build_graph(
     llm: LLM,
     embedder: Embedder,
@@ -154,6 +75,7 @@ def build_graph(
     run_sql: Callable[[str], QueryResult] = run_readonly,
     schema_text: Callable[[], str] = build_schema_context,
     period_text: Callable[[], str] = data_period,
+    dates_text: Callable[[], str] = reference_dates,
     retrieve_fn: Callable[..., list[dict]] = default_retrieve,
     checkpointer: Any = None,
 ):
@@ -166,7 +88,7 @@ def build_graph(
             user = f"Historial reciente:\n{format_history(state.get('history'))}\n\nPregunta: {state['question']}"
             decision = llm.structured(ROUTER_SYSTEM, user, RouteDecision)
         except Exception as exc:  # noqa: BLE001
-            return {"error": _fail_text(exc)}
+            return {"error": fail_text(exc)}
         return {
             "route": decision.route,
             "route_reason": decision.reason,
@@ -187,9 +109,9 @@ def build_graph(
     def reply_direct(state: AgentState) -> dict:
         refused = state["route"] == "refuse"
         answer = state.get("direct_reply") or (
-            _message("refused", state["language"]) if refused else _message("none", state["language"])
+            message("refused", state["language"]) if refused else message("none", state["language"])
         )
-        return {"answer": answer, "refused": refused, "grounded": True, "history": _with_history(state, answer)}
+        return {"answer": answer, "refused": refused, "grounded": True, "history": with_history(state, answer)}
 
     # ------------------------------------------------------------------- sql
     def sql_generate(state: AgentState) -> dict:
@@ -199,18 +121,20 @@ def build_graph(
             feedback = SQL_FEEDBACK.format(previous_sql=state.get("sql") or "", reason=state["sql_feedback"])
         try:
             text = llm.text(
-                SQL_SYSTEM.format(schema=schema_text()),
+                SQL_SYSTEM.format(schema=schema_text(), dates=dates_text()),
                 SQL_USER.format(
                     history=format_history(state.get("history")), question=state["question"], feedback=feedback
                 ),
             )
         except Exception as exc:  # noqa: BLE001
-            return {"error": _fail_text(exc)}
+            return {"error": fail_text(exc)}
         return {"sql": extract_sql(text), "sql_attempts": attempts}
 
     def sql_validate(state: AgentState) -> dict:
         result = validate_sql(state.get("sql") or "")
         if result.ok:
+            if uses_server_clock(result.sql):  # los datos no se actualizan: la fecha del servidor da otro periodo
+                return {"sql_status": "invalid", "sql_feedback": "No uses la fecha del servidor: escribi la fecha ya calculada."}
             return {"sql": result.sql, "sql_status": "validated", "sql_feedback": None}
         if result.kind == "not_read_only":
             return {"sql_status": "refused", "sql_feedback": result.reason}
@@ -227,9 +151,9 @@ def build_graph(
         return "sql_generate" if state["sql_attempts"] < max_attempts else "sql_give_up"
 
     def reply_refused(state: AgentState) -> dict:
-        answer = _message("refused", state.get("language", "es"))
+        answer = message("refused", state.get("language", "es"))
         return {"answer": answer, "refused": True, "grounded": True, "sql": None,
-                "history": _with_history(state, answer)}
+                "history": with_history(state, answer)}
 
     def sql_execute(state: AgentState) -> dict:
         try:
@@ -264,7 +188,7 @@ def build_graph(
         try:
             chunks = retrieve_fn(query, embedder, settings.retrieval_top_k)
         except Exception as exc:  # noqa: BLE001
-            return {"error": _fail_text(exc)}
+            return {"error": fail_text(exc)}
         return {"chunks": chunks}
 
     # ------------------------------------------------------------ synthesize
@@ -277,11 +201,11 @@ def build_graph(
 
         # Casos que se resuelven sin gastar una llamada al modelo.
         if route == "sql" and state.get("sql_gave_up"):
-            answer = _message("sql_failed", language)
-            return {"answer": answer, "grounded": False, "sources": [], "history": _with_history(state, answer)}
+            answer = message("sql_failed", language)
+            return {"answer": answer, "grounded": False, "sources": [], "history": with_history(state, answer)}
         if route == "docs" and not chunks:
-            answer = _message("no_docs", language)
-            return {"answer": answer, "grounded": False, "sources": [], "history": _with_history(state, answer)}
+            answer = message("no_docs", language)
+            return {"answer": answer, "grounded": False, "sources": [], "history": with_history(state, answer)}
 
         if uses_db:
             if state.get("sql_gave_up"):
@@ -322,7 +246,7 @@ def build_graph(
                 SynthesisOutput,
             )
         except Exception as exc:  # noqa: BLE001
-            return {"error": _fail_text(exc)}
+            return {"error": fail_text(exc)}
 
         sources: list[dict[str, Any]] = []
         if out.grounded and uses_docs and chunks:
@@ -334,7 +258,7 @@ def build_graph(
             "answer": out.answer,
             "grounded": out.grounded,
             "sources": sources,
-            "history": _with_history(state, out.answer),
+            "history": with_history(state, out.answer),
         }
 
     # ------------------------------------------------------------------ fail
@@ -342,10 +266,10 @@ def build_graph(
         detail = state.get("error") or ""
         language = state.get("language", "es")
         if detail.startswith("QUOTA:"):
-            answer = _message("quota_day" if quota_scope(detail) == "day" else "quota", language)
+            answer = message("quota_day" if quota_scope(detail) == "day" else "quota", language)
         else:
-            answer = _message("error", language, detail=detail)
-        return {"answer": answer, "grounded": False, "sources": [], "history": _with_history(state, answer)}
+            answer = message("error", language, detail=detail)
+        return {"answer": answer, "grounded": False, "sources": [], "history": with_history(state, answer)}
 
     def after_retrieve(state: AgentState) -> str:
         return "fail" if state.get("error") else "synthesize"
@@ -378,11 +302,6 @@ def build_graph(
     g.add_edge("fail", END)
 
     return g.compile(checkpointer=checkpointer or MemorySaver())
-
-
-def _fail_text(exc: Exception) -> str:
-    detail, quota = _friendly_error(exc)
-    return ("QUOTA:" if quota else "") + detail
 
 
 _RESET: dict[str, Any] = {

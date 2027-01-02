@@ -10,8 +10,8 @@ from __future__ import annotations
 import sys
 import uuid
 
-from .graph import Agent
 from .models import AgentResponse
+from .modes import create_agent
 
 ROUTE_LABEL = {
     "sql": "base de datos",
@@ -30,6 +30,10 @@ def show(res: AgentResponse) -> None:
     if res.rows is not None:
         shown = res.rows[:5]
         print(f"[filas: {len(res.rows)}{'+' if res.rows_truncated else ''}] {shown}")
+    for c in res.tool_calls:
+        print(f"[herramienta] {c.tool} {c.args}" + ("" if c.ok else f" -> fallo: {c.error}"))
+    for d in res.data_sources:
+        print(f"[dato] {d.detail} (consultado {d.called_at})")
     for s in res.sources:
         print(f"[documento] {s.archivo}, pagina {s.pagina}")
     if res.error:
@@ -37,7 +41,7 @@ def show(res: AgentResponse) -> None:
 
 
 def main() -> None:
-    agent = Agent()
+    agent = create_agent()
     thread = uuid.uuid4().hex
     if len(sys.argv) > 1:
         show(agent.ask(" ".join(sys.argv[1:]), thread))

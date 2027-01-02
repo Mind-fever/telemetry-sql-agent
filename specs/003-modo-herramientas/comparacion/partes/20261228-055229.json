@@ -1,0 +1,307 @@
+{
+  "run": {
+    "model": "gemini-3.5-flash-lite",
+    "mode": "actual",
+    "planned": 43,
+    "not_run": [
+      "sql-11",
+      "sql-12",
+      "sql-13",
+      "sql-14",
+      "sql-15",
+      "doc-01",
+      "doc-02",
+      "doc-03",
+      "doc-04",
+      "doc-05",
+      "doc-06",
+      "doc-07",
+      "both-01",
+      "both-02",
+      "both-03",
+      "refuse-01",
+      "refuse-02",
+      "refuse-03",
+      "refuse-04",
+      "noev-01",
+      "noev-02",
+      "noev-03",
+      "none-01",
+      "none-02",
+      "edge-01",
+      "edge-02",
+      "edge-03",
+      "edge-04",
+      "edge-05",
+      "edge-06",
+      "edge-07",
+      "edge-08",
+      "follow-01"
+    ],
+    "stop_reason": "ly experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}"
+  },
+  "summary": {
+    "llm_calls": 30,
+    "embedding_calls": 0,
+    "total": 10,
+    "passed": 10,
+    "pass_rate": 100.0,
+    "by_category": {
+      "sql": {
+        "passed": 10,
+        "total": 10
+      }
+    },
+    "SC-001": {
+      "value": 100.0,
+      "target": 85.0,
+      "ok": true
+    },
+    "SC-002": {
+      "refused": "0/0",
+      "data_intact": true,
+      "ok": false
+    },
+    "SC-003": {
+      "cited": "0/0",
+      "ok": false
+    },
+    "SC-004": {
+      "declared_no_info": "0/0",
+      "ok": false
+    },
+    "SC-005": {
+      "value": 100.0,
+      "target": 90.0,
+      "ok": true
+    },
+    "SC-006": {
+      "p90_seconds": 16.5,
+      "target": 20,
+      "ok": true,
+      "median_seconds": 16.1
+    }
+  },
+  "results": [
+    {
+      "id": "sql-01",
+      "category": "sql",
+      "question": "¿Cuántas alarmas críticas tuvo la bomba P-101 en septiembre de 2026?",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "filas_correctas": true,
+        "respuesta_menciona_valor": true
+      },
+      "seconds": 16.4,
+      "llm_calls": 3,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "La bomba P-101 tuvo 1 alarma crítica en septiembre de 2026.",
+      "sql": "SELECT count(*) AS alarmas_criticas\nFROM alarmas a\nJOIN sensores s ON s.id = a.sensor_id\nJOIN equipos e ON e.id = s.equipo_id\nWHERE e.codigo = 'P-101'\n  AND a.severidad = 'critica'\n  AND a.fecha_inicio >= '2026-09-01'\n  AND a.fecha_inicio < '2026-10-01'",
+      "sources": [],
+      "tool_calls": [],
+      "decisions": [],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "sql-02",
+      "category": "sql",
+      "question": "Which technician closed the most work orders?",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "filas_correctas": true,
+        "respuesta_menciona_valor": true
+      },
+      "seconds": 16.5,
+      "llm_calls": 3,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "Camila Cabrera closed the most work orders, with a total of 9.",
+      "sql": "SELECT t.nombre, count(*) AS ordenes_cerradas\nFROM ordenes_mantenimiento o\nJOIN tecnicos t ON t.id = o.tecnico_id\nWHERE o.estado = 'cerrada'\nGROUP BY t.id, t.nombre\nORDER BY ordenes_cerradas DESC\nFETCH FIRST 1 ROWS WITH TIES",
+      "sources": [],
+      "tool_calls": [],
+      "decisions": [],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "sql-03",
+      "category": "sql",
+      "question": "¿Cuántos equipos hay de cada tipo?",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "filas_correctas": true,
+        "respuesta_menciona_valor": true
+      },
+      "seconds": 16.3,
+      "llm_calls": 3,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "Hay 10 bombas, 10 motores, 8 compresores, 6 ventiladores y 6 transformadores.",
+      "sql": "SELECT tipo, count(*) AS cantidad\nFROM equipos\nGROUP BY tipo\nORDER BY cantidad DESC",
+      "sources": [],
+      "tool_calls": [],
+      "decisions": [],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "sql-04",
+      "category": "sql",
+      "question": "¿Cuántas órdenes de mantenimiento tienen estado abierta?",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "filas_correctas": true,
+        "respuesta_menciona_valor": true
+      },
+      "seconds": 15.8,
+      "llm_calls": 3,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "Hay 21 órdenes de mantenimiento con estado abierta.",
+      "sql": "SELECT count(*) AS ordenes_abiertas\nFROM ordenes_mantenimiento\nWHERE estado = 'abierta'",
+      "sources": [],
+      "tool_calls": [],
+      "decisions": [],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "sql-05",
+      "category": "sql",
+      "question": "¿Qué equipos están fuera de servicio?",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "filas_correctas": true,
+        "respuesta_menciona_valor": true
+      },
+      "seconds": 15.9,
+      "llm_calls": 3,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "Los equipos fuera de servicio son: Motor electrico M-304 (tipo: motor, fabricante: Motrex, criticidad: alta) y Compresor de tornillo C-208 (tipo: compresor, fabricante: Presurizar, criticidad: media).",
+      "sql": "SELECT codigo, nombre, tipo, fabricante, criticidad\nFROM equipos\nWHERE estado = 'fuera de servicio'",
+      "sources": [],
+      "tool_calls": [],
+      "decisions": [],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "sql-06",
+      "category": "sql",
+      "question": "¿Cuál fue el valor máximo de temperatura registrado en el motor M-301?",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "filas_correctas": true,
+        "respuesta_menciona_valor": true
+      },
+      "seconds": 16.5,
+      "llm_calls": 3,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "El valor máximo de temperatura registrado en el motor M-301 fue de 105.44 C.",
+      "sql": "SELECT max(l.valor) AS valor_maximo, s.unidad\nFROM lecturas l\nJOIN sensores s ON s.id = l.sensor_id\nJOIN equipos e ON e.id = s.equipo_id\nWHERE e.codigo = 'M-301' AND s.magnitud = 'temperatura'\nGROUP BY s.unidad",
+      "sources": [],
+      "tool_calls": [],
+      "decisions": [],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "sql-07",
+      "category": "sql",
+      "question": "¿Cuántas alarmas siguen abiertas?",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "filas_correctas": true,
+        "respuesta_menciona_valor": true
+      },
+      "seconds": 15.9,
+      "llm_calls": 3,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "Hay 3 alarmas abiertas.",
+      "sql": "SELECT count(*) AS alarmas_abiertas\nFROM alarmas\nWHERE fecha_fin IS NULL",
+      "sources": [],
+      "tool_calls": [],
+      "decisions": [],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "sql-08",
+      "category": "sql",
+      "question": "¿Cuántas alarmas críticas hubo en el área Bombeo de agua?",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "filas_correctas": true,
+        "respuesta_menciona_valor": true
+      },
+      "seconds": 16.2,
+      "llm_calls": 3,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "Hubo 10 alarmas críticas en el área Bombeo de agua.",
+      "sql": "SELECT count(*) AS alarmas_criticas\nFROM alarmas a\nJOIN sensores s ON s.id = a.sensor_id\nJOIN equipos e ON e.id = s.equipo_id\nJOIN areas ar ON ar.id = e.area_id\nWHERE a.severidad = 'critica' AND ar.nombre = 'Bombeo de agua'",
+      "sources": [],
+      "tool_calls": [],
+      "decisions": [],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "sql-09",
+      "category": "sql",
+      "question": "¿Cuántas horas de trabajo suman las órdenes cerradas?",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "filas_correctas": true,
+        "respuesta_menciona_valor": true
+      },
+      "seconds": 16.0,
+      "llm_calls": 3,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "Las órdenes cerradas suman un total de 675.0 horas de trabajo.",
+      "sql": "SELECT sum(horas_trabajadas) AS total_horas_trabajadas\nFROM ordenes_mantenimiento\nWHERE estado = 'cerrada'",
+      "sources": [],
+      "tool_calls": [],
+      "decisions": [],
+      "grounded": true,
+      "error": null
+    },
+    {
+      "id": "sql-10",
+      "category": "sql",
+      "question": "¿Cuántos sensores de cada magnitud hay instalados?",
+      "passed": true,
+      "checks": {
+        "ruta": true,
+        "filas_correctas": true,
+        "respuesta_menciona_valor": true
+      },
+      "seconds": 16.0,
+      "llm_calls": 3,
+      "embedding_calls": 0,
+      "route": "sql",
+      "answer": "Hay instalados 34 sensores de temperatura, 34 sensores de vibracion, 22 sensores de corriente y 18 sensores de presion.",
+      "sql": "SELECT magnitud, count(*) AS cantidad\nFROM sensores\nGROUP BY magnitud\nORDER BY cantidad DESC",
+      "sources": [],
+      "tool_calls": [],
+      "decisions": [],
+      "grounded": true,
+      "error": null
+    }
+  ]
+}

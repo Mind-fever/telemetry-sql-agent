@@ -35,9 +35,9 @@ order by c.relname
 """
 
 
-@lru_cache(maxsize=1)
-def build_schema_context() -> str:
-    tables = list(ALLOWED_TABLES)
+@lru_cache(maxsize=2)
+def build_schema_context(allowed: tuple[str, ...] = ALLOWED_TABLES) -> str:
+    tables = list(allowed)
     lines: list[str] = []
     text_columns: list[tuple[str, str]] = []
     with connect_readonly() as conn:
@@ -71,10 +71,12 @@ def build_schema_context() -> str:
         codes = [r[0] for r in conn.execute("select codigo from equipos order by codigo").fetchall()]
         lines.append("  - equipos.codigo: " + ", ".join(codes))
 
-        lo, hi = conn.execute(
-            "select min(fecha_hora) at time zone %s, max(fecha_hora) at time zone %s from lecturas",
-            (TIMEZONE, TIMEZONE),
-        ).fetchone()
+        lo = hi = None
+        if "lecturas" in allowed:
+            lo, hi = conn.execute(
+                "select min(fecha_hora) at time zone %s, max(fecha_hora) at time zone %s from lecturas",
+                (TIMEZONE, TIMEZONE),
+            ).fetchone()
         conn.rollback()
 
     if lo and hi:
@@ -85,6 +87,16 @@ def build_schema_context() -> str:
             f"Las columnas de fecha con hora son timestamptz y se interpretan en la zona horaria {TIMEZONE} (UTC-3)."
         )
     return "\n".join(lines).strip()
+
+
+@lru_cache(maxsize=1)
+def column_comments() -> dict[tuple[str, str], str]:
+    """Que significa cada columna, segun los COMMENT ON de la base: {(tabla, columna): texto}. Con columna vacia, que es la tabla."""
+    with connect_readonly() as conn:
+        rows = conn.execute(_COLUMNS_SQL, (list(ALLOWED_TABLES),)).fetchall()
+        conn.rollback()
+    out = {(table, column): comment for table, column, _, comment, _ in rows if comment}
+    return out | {(table, ""): comment for table, *_, comment in rows if comment}
 
 
 def data_period() -> str:
@@ -99,6 +111,14 @@ def data_period() -> str:
         ).fetchone()
         conn.rollback()
     return f"{lo.date().isoformat()} a {hi.date().isoformat()}" if lo and hi else ""
+
+
+def plant_names() -> list[str]:
+    """Codigos de los equipos y nombres de las areas: si una pregunta los nombra, es sobre la planta."""
+    with connect_readonly() as conn:
+        rows = conn.execute("select codigo from equipos union all select nombre from areas").fetchall()
+        conn.rollback()
+    return [r[0] for r in rows]
 
 
 def reference_date() -> str:

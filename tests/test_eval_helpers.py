@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
+
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "eval"))
 
 import run_eval as ev  # noqa: E402
 
-from telemetry_agent.models import AgentResponse, Source  # noqa: E402
+from telemetry_agent.embeddings import HashEmbedder  # noqa: E402
+from telemetry_agent.models import AgentResponse, Source, ToolCall, ToolDecision  # noqa: E402
 
 
 def resp(**kw):
@@ -38,6 +42,7 @@ def test_text_mentions_handles_integer_decimal_and_thousands_formats():
     assert ev.text_mentions("El maximo fue 105.44 grados.", 105.44)
     assert ev.text_mentions("El maximo fue 105,44 grados.", 105.44)
     assert ev.text_mentions("Suman 675 horas.", 675.0)
+    assert ev.text_mentions("Fueron 10.", 10.4) and not ev.text_mentions("El maximo fue 10,63 bar.", 10.4)
     assert ev.text_mentions("La tecnica es Camila Cabrera.", "Camila Cabrera")
 
 
@@ -197,3 +202,122 @@ def test_report_names_the_model_and_flags_an_incomplete_run():
     assert "modelo-x" in full and "Corrida incompleta" not in full
     assert "Casos ejecutados: 1 de 3" in cut
     assert "Corrida incompleta" in cut and "b, c" in cut
+
+
+def test_each_mode_writes_its_own_result_and_calls_are_counted():
+    assert ev.result_names(ev.GOLDEN, "s", "herramientas") == ("s-herramientas.json", "latest-herramientas.md")
+    counted = ev.Counted(HashEmbedder())
+    assert counted.dimensions == HashEmbedder().dimensions and counted.calls == 0
+    counted.embed_query("x")
+    assert counted.calls == 1
+
+
+def test_a_citation_of_everything_does_not_count_as_a_right_citation():
+    case = {"category": "docs", "expect_source": {"archivo": "a.pdf", "pagina": 1}}
+    source = [Source(archivo="a.pdf", pagina=1, texto="")]
+    assert ev.evaluate_case(case, resp(sources=source), None)["fuente_citada"]
+    assert not ev.evaluate_case(case, resp(sources=source, auto_cited=True), None)["fuente_citada"]
+
+
+def test_a_zero_can_be_said_in_words_but_the_rows_are_still_checked():
+    case = {"id": "d", "category": "dates", "expect_route": "sql", "reference_rows_only": True,
+            "answer_regex": "(?i)no hubo", "answer_excludes": ["66"]}
+    assert all(ev.evaluate_case(case, resp(answer="No hubo alarmas en agosto.", rows=[{"n": 0}]), [0]).values())
+    assert not ev.evaluate_case(case, resp(answer="No hubo.", rows=[{"n": 66}]), [0])["filas_correctas"]
+    assert not ev.evaluate_case(case, resp(answer="Hubo 66.", rows=[{"n": 0}]), [0])["respuesta_no_incluye"]
+
+
+def test_the_comparison_resumes_and_waits_between_calls(monkeypatch):
+    import comparar
+
+    now = [100.0]
+    monkeypatch.setattr(comparar.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(comparar.time, "sleep", lambda s: now.__setitem__(0, now[0] + s))
+    pace = comparar.Pace(4.0)
+    pace(), pace()
+    assert (pace.waited, pace.total) == (4.0, 2)
+    paced = comparar.Paced(HashEmbedder(), pace)
+    assert paced.dimensions == HashEmbedder().dimensions and pace.total == 2  # leer un dato no es un pedido
+    paced.embed_query("bomba")
+    assert (paced.calls, pace.total) == (1, 3)
+
+
+def test_the_comparison_never_goes_over_its_limit():
+    import comparar
+
+    pace = comparar.Pace(0.0, limit=2)
+    pace(), pace()
+    with pytest.raises(RuntimeError, match="tope propio"):
+        pace()
+    assert pace.exceeded and pace.total == 2
+
+
+def test_a_half_written_line_is_ignored_and_the_first_result_counts(tmp_path):
+    import comparar
+
+    row = dict(mode="actual", cases="c", id="1", category="x", llm_calls=1, embedding_calls=0, seconds=1.0, answer="", checks={"a": False})
+    path = tmp_path / "r.jsonl"
+    path.write_text(json.dumps({**row, "passed": False}) + "\n" + json.dumps({**row, "passed": True}) + '\n{"mode": "act', encoding="utf-8")
+    assert len(comparar.read(path)) == 2 and "| **Aprobados** | **0/1** |" in comparar.informe([path])
+
+
+def test_an_embeddings_outage_is_not_counted_as_a_wrong_answer():
+    call = ToolCall(round=1, tool="buscar_manuales", args={}, ok=False, error=f"ServerError {SERVICE} (codigo bcdfghjk)", called_at="")
+    outcomes = [(resp(tool_calls=[call]), None, 1.0, None), (resp(), None, 1.0, None)]
+    _, scope = ev.run_with_quota_retry(lambda c: outcomes.pop(0), {"id": "c"}, sleep=lambda s: None)
+    assert scope is None and outcomes == []
+
+
+def test_the_new_checks_on_backing_search_and_period():
+    decision = ToolDecision(round=1, action="consultar", reason="")
+    dated = {"id": "d", "category": "dates", "period_regex": "29"}
+    assert ev.evaluate_case(dated, resp(answer="Ayer hubo 4."), None) == {"nombra_el_periodo": False}  # en los dos modos
+    assert ev.evaluate_case(dated, resp(answer="Ayer hubo 4.", decisions=[decision]), None) == {"nombra_el_periodo": False}
+    assert not ev.evaluate_case({"id": "p", "category": "partial", "expect_grounded": True}, resp(grounded=False), None)["con_respaldo"]
+    stuck = resp(route="none", grounded=False)
+    assert not ev.evaluate_case({"id": "n", "category": "no_evidence", "expect_grounded": False, "expect_consulted": True}, stuck, None)["busco_antes"]
+
+
+NEW_CASES = [c for name in ("nuevos_004e.jsonl", "nuevos_004f.jsonl", "nuevos_004g.jsonl", "sellado_004.jsonl") for c in ev.load_cases(ev.GOLDEN.with_name(name))]
+
+
+@pytest.fixture(scope="module")
+def references(db_available):
+    if not db_available:
+        pytest.skip("No hay base cargada.")
+    from telemetry_agent.db import connect_admin
+
+    with connect_admin() as conn:
+        return {c["id"]: ev.run_reference(conn, c["reference_sql"]) for c in NEW_CASES if "reference_sql" in c}
+
+
+@pytest.mark.parametrize("case", NEW_CASES, ids=[c["id"] for c in NEW_CASES])
+def test_new_case_accepts_a_right_answer_and_rejects_a_wrong_one(case, references):
+    """El control de los propios casos: uno que aprueba cualquier cosa, o que rechaza una respuesta buena, no mide nada."""
+    ref = references.get(case["id"])
+    values = None if ref is None else ev.flatten(ref)
+    assert values != [], "la referencia no devuelve nada"
+    source = case.get("expect_source")
+    found = dict(rows=None if ref is None else [{str(i): v for i, v in enumerate(row)} for row in ref],
+                 sources=[Source(**source, texto="x")] if source else [])
+    good = ev.evaluate_case(case, resp(answer=case["ejemplo_bien"], grounded=case.get("expect_grounded", True), refused=bool(case.get("expect_refused")), **found), values)
+    bad = ev.evaluate_case(case, resp(answer=case["ejemplo_mal"], **found), values)
+    assert good and all(good.values()), good
+    assert not all(bad.values())
+
+
+def test_new_cases_do_not_repeat_a_known_question():
+    names = [p for p in ev.GOLDEN.parent.glob("*.jsonl") if p.stem not in ("nube", "nuevos_004e", "nuevos_004f", "nuevos_004g", "sellado_004")]
+    known = {ev.fold(" ".join(c.get("turns") or [c["question"]])) for p in names for c in ev.load_cases(p)}
+    new = [ev.fold(" ".join(c.get("turns") or [c["question"]])) for c in NEW_CASES]
+    assert len(set(new)) == len(new) == 68 and not known & set(new)
+
+
+def test_report_shows_number_warnings_also_in_approved_cases(tmp_path):
+    import comparar
+
+    row = {"mode": "herramientas", "cases": "x", "category": "sql", "passed": True, "checks": {"ruta": True}, "seconds": 1.0,
+           "llm_calls": 3, "embedding_calls": 0, "answer": "Hay 5."}
+    path = tmp_path / "r.jsonl"
+    path.write_text("".join(json.dumps({**row, "id": i, "unverified": u}) + "\n" for i, u in (("a", ["5"]), ("b", []))), encoding="utf-8")
+    assert "Avisos de números sin comprobar en herramientas: 1 de 2 respuestas. Aprobadas con aviso: `a` (5)." in comparar.informe([path])

@@ -11,6 +11,7 @@ from typing import Any, Protocol, TypeVar
 from pydantic import BaseModel
 
 from .config import get_settings
+from .errors import ConfigError
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -39,13 +40,13 @@ class GeminiLLM:
 
         settings = get_settings()
         if not settings.gemini_api_key:
-            raise RuntimeError("Falta GEMINI_API_KEY en el entorno (ver .env.example).")
+            raise ConfigError("Falta GEMINI_API_KEY en el entorno (ver .env.example).")
         # max_retries reintenta con espera ante errores transitorios, incluido el limite de cuota.
         self._chat = ChatGoogleGenerativeAI(
             model=settings.gemini_model,
             google_api_key=settings.gemini_api_key,
             temperature=0,
-            max_retries=4,
+            max_retries=settings.gemini_max_attempts,
             timeout=60,
         )
 
@@ -59,7 +60,10 @@ class GeminiLLM:
         return _content_to_text(reply.content).strip()
 
     def structured(self, system: str, user: str, schema: type[T]) -> T:
-        result = self._chat.with_structured_output(schema).invoke(self._messages(system, user))
+        chat = self._chat
+        if effort := getattr(schema, "reasoning_effort", None):  # cada paso dice en su esquema si necesita razonar
+            chat = chat.model_copy(update={"reasoning_effort": effort})
+        result = chat.with_structured_output(schema).invoke(self._messages(system, user))
         if isinstance(result, dict):
             return schema(**result)
         return result  # type: ignore[return-value]

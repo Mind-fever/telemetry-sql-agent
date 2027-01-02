@@ -27,11 +27,52 @@ FORBIDDEN_NODES: tuple[type, ...] = tuple(
     ) if t is not None
 )
 
-FORBIDDEN_FUNCTIONS = {
-    "pg_sleep", "pg_read_file", "pg_read_binary_file", "pg_ls_dir", "pg_stat_file", "lo_import",
-    "lo_export", "dblink", "set_config", "pg_terminate_backend", "pg_cancel_backend",
-    "pg_reload_conf", "current_setting", "txid_current", "pg_advisory_lock", "pg_notify",
+# Solo se ejecutan las funciones de esta lista: con una de prohibidas siempre puede faltar una (P-12).
+# Son nombres de sqlglot, que no siempre coinciden con los de PostgreSQL. Las que no conoce van en ALLOWED_BY_NAME.
+ALLOWED_FUNCTIONS: tuple[type, ...] = tuple(
+    getattr(exp, name)
+    for name in (
+        # condiciones y conversiones
+        "And", "Or", "Xor", "Case", "If", "Cast", "Exists", "Coalesce", "Nullif", "Greatest", "Least", "Any", "All",
+        # cuentas y resumenes
+        "Count", "CountIf", "Sum", "Avg", "Min", "Max", "Stddev", "StddevPop", "StddevSamp", "Variance", "VariancePop",
+        "Corr", "PercentileCont", "PercentileDisc", "Mode", "LogicalAnd", "LogicalOr", "GroupConcat", "ArrayAgg",
+        "Abs", "Ceil", "Floor", "Round", "Trunc", "Mod", "Sign", "Sqrt", "Pow", "AnyValue", "Grouping", "JSONArrayAgg",
+        # posiciones
+        "RowNumber", "Rank", "DenseRank", "PercentRank", "CumeDist", "Ntile", "Lag", "Lead", "FirstValue", "LastValue", "NthValue",
+        # fechas. Las del reloj del servidor se rechazan despues, con un motivo mas claro
+        "Extract", "DateTrunc", "TimestampTrunc", "DateBin", "TimeToStr", "StrToDate", "StrToTime", "JustifyDays",
+        "JustifyHours", "JustifyInterval", "MakeInterval", "Date", "UnixToTime", "TimestampFromParts",
+        "GenerateSeries", "ExplodingGenerateSeries", "CurrentDate", "CurrentTime", "CurrentTimestamp", "Localtime", "Localtimestamp",
+        # texto
+        "Lower", "Upper", "Initcap", "Trim", "Length", "Substring", "Left", "Right", "Replace", "SplitPart", "StrPosition",
+        "Concat", "ConcatWs", "RegexpLike", "RegexpILike", "RegexpReplace",
+        # listas
+        "Array", "Unnest", "ArraySize", "ArrayToString",
+    )
+    if hasattr(exp, name)
+)
+ALLOWED_BY_NAME = {"age", "make_date", "make_timestamptz", "timezone", "every", "date_part", "to_char", "to_date", "btrim", "ltrim", "rtrim", "cardinality",
+                   "array_length", "now", "clock_timestamp", "statement_timestamp", "transaction_timestamp", "timeofday"}
+# Tipos a los que se puede convertir. Otros, como los del catalogo ("::regclass") permiten averiguar que hay en el servidor.
+ALLOWED_TYPES = {
+    "SMALLINT", "INT", "BIGINT", "DECIMAL", "FLOAT", "DOUBLE", "BOOLEAN", "TEXT", "VARCHAR", "CHAR", "DATE", "TIME", "TIMETZ",
+    "TIMESTAMP", "TIMESTAMPTZ", "INTERVAL", "ARRAY", "JSON", "JSONB",
 }
+# PostgreSQL los toma como el usuario de la conexion aunque se escriban como una columna.
+SESSION_NAMES = {"user", "current_role", "system_user", "session_user", "current_user", "current_catalog"}
+
+
+def _key(identifier: exp.Expression | None) -> str:
+    """El nombre como lo lee PostgreSQL: sin comillas va en minuscula y con comillas queda igual. "Pg_roles" no es pg_roles."""
+    if not isinstance(identifier, exp.Identifier):
+        return ""
+    return identifier.this if identifier.quoted else identifier.this.lower()
+
+
+def _cte_key(cte: exp.CTE) -> str:
+    alias = cte.args.get("alias")
+    return _key(alias.this) if alias else ""
 
 
 def _is_cte(table: exp.Table) -> bool:
@@ -40,20 +81,20 @@ def _is_cte(table: exp.Table) -> bool:
     En "with x as (select * from x) select * from x", la x de adentro es la tabla: un WITH comun no se ve
     a si mismo ni ve a los que vienen despues.
     """
-    name, node = table.name.lower(), table
+    name, node = _key(table.this), table
     while node.parent is not None:
         if isinstance(node, exp.CTE) and isinstance(node.parent, exp.With):
             group = node.parent
             siblings = group.expressions
             if not group.recursive:
                 siblings = siblings[:next(i for i, c in enumerate(siblings) if c is node)]
-            if any(c.alias_or_name.lower() == name for c in siblings):
+            if any(_cte_key(c) == name for c in siblings):
                 return True
             node = group.parent  # la consulta duena de este WITH: ya se reviso
             continue
         node = node.parent
         group = next((v for v in node.args.values() if isinstance(v, exp.With)), None)
-        if group is not None and any(c.alias_or_name.lower() == name for c in group.expressions):
+        if group is not None and any(_cte_key(c) == name for c in group.expressions):
             return True
     return False
 
@@ -68,7 +109,7 @@ class GuardResult:
     sql: str = ""
 
 
-def validate_sql(query: str) -> GuardResult:
+def validate_sql(query: str, allowed: tuple[str, ...] = ALLOWED_TABLES) -> GuardResult:
     text = (query or "").strip().rstrip(";").strip()
     if not text:
         return GuardResult(False, "La consulta esta vacia.", "invalid")
@@ -91,24 +132,35 @@ def validate_sql(query: str) -> GuardResult:
         return GuardResult(False, "Solo se permiten consultas de lectura (SELECT).", "not_read_only")
 
     for table in tree.find_all(exp.Table):
-        name = table.name.lower()
+        name = _key(table.this)
         if table.args.get("db") or table.args.get("catalog"):
             return GuardResult(False, f"No se permite el esquema explicito en la tabla '{table.sql()}'.", "invalid")
+        if isinstance(table.this, exp.Func):  # "from generate_series(...)": se revisa abajo, como cualquier funcion
+            continue
         if _is_cte(table):
             continue
-        if name not in ALLOWED_TABLES:
+        if name not in allowed:
             return GuardResult(
                 False,
-                f"La tabla '{table.name}' no esta permitida. Tablas disponibles: {', '.join(ALLOWED_TABLES)}.",
+                f"La tabla '{table.name}' no esta permitida. Tablas disponibles: {', '.join(allowed)}.",
                 "invalid",
             )
 
     for func in tree.find_all(exp.Func):
-        fname = (func.sql_name() if hasattr(func, "sql_name") else "").lower()
-        anon = func.name.lower() if isinstance(func, exp.Anonymous) else ""
-        for candidate in (fname, anon):
-            if candidate in FORBIDDEN_FUNCTIONS or candidate.startswith(("pg_", "lo_")) \
-                    or "_to_xml" in candidate:  # query_to_xml y su familia ejecutan un texto como consulta
-                return GuardResult(False, f"La funcion '{candidate}' no esta permitida.", "invalid")
+        if isinstance(func, exp.Anonymous):
+            name, allowed_func = func.name.lower(), func.name.lower() in ALLOWED_BY_NAME
+        else:
+            name, allowed_func = func.sql_name().lower(), type(func) in ALLOWED_FUNCTIONS
+        if not allowed_func:
+            return GuardResult(False, f"La funcion '{name}' no esta permitida. Escribilo con funciones comunes de fechas, texto "
+                               "y resumen.", "invalid")
+
+    for kind in tree.find_all(exp.DataType):
+        if getattr(kind.this, "name", "") not in ALLOWED_TYPES:
+            return GuardResult(False, f"No se puede convertir al tipo '{kind.sql(dialect='postgres').lower()}'.", "invalid")
+
+    for column in tree.find_all(exp.Column):
+        if not column.table and _key(column.this) in SESSION_NAMES and not column.this.quoted:
+            return GuardResult(False, f"No existe la columna '{column.name}'.", "invalid")
 
     return GuardResult(True, "", "", text)
